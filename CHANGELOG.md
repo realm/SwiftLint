@@ -41,7 +41,6 @@
 * Serialize analyzer rule collection and validation to prevent overlapping
   SourceKit requests for the same compiler context.  
   [Derek Pearson](https://github.com/dpearson2699)
-  [#553](https://github.com/dpearson2699/ios-options-wheel-tracker/issues/553)
 
 * Fix nested configuration resolution when a relative file path is passed to
   `swiftlint`.  

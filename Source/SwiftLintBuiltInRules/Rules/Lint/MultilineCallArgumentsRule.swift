@@ -45,9 +45,40 @@ struct MultilineCallArgumentsRule: Rule {
 }
 
 private extension MultilineCallArgumentsRule {
+    /// A rule correction paired with the UTF-8 range used for overlap resolution.
+    struct Correction {
+        let ruleCorrection: ReasonedRuleViolation.ViolationCorrection
+        let utf8Range: Range<Int>
+
+        init(
+            start: AbsolutePosition,
+            end: AbsolutePosition,
+            replacement: String
+        ) {
+            ruleCorrection = ReasonedRuleViolation.ViolationCorrection(
+                start: start,
+                end: end,
+                replacement: replacement
+            )
+            utf8Range = start.utf8Offset..<end.utf8Offset
+        }
+    }
+
+    /// A violation retained with its correction range until file traversal finishes.
+    struct TrackedViolation {
+        var violation: ReasonedRuleViolation
+        let correctionUTF8Range: Range<Int>?
+    }
+
+    typealias IndexedCorrection = (index: Int, utf8Range: Range<Int>)
+
     final class Visitor: ViolationsSyntaxVisitor<ConfigurationType> {
         /// Cache line lookups by utf8Offset (stable, cheap key)
         private var lineCache: [Int: Int] = [:]
+        private var trackedViolations: [TrackedViolation] = []
+
+        private lazy var disabledRegions = file.regions()
+            .filter { $0.areRulesDisabled(ruleIDs: MultilineCallArgumentsRule.description.allIdentifiers) }
 
         private static let closingTokensThatSkipNewlineAfterComma: [TokenKind] = [.rightBrace, .rightSquare]
 
@@ -60,19 +91,98 @@ private extension MultilineCallArgumentsRule {
         }
 
         override func visitPost(_ node: FunctionCallExprSyntax) {
+            guard node.arguments.count > 1 else { return }
+
             // Ignore calls that are part of pattern-matching syntax (patterns only, not bodies).
             guard !node.isInPatternMatchingPatternPosition else { return }
 
             let arguments = Array(node.arguments)
-            guard arguments.count > 1 else { return }
-
-            let argumentPositions = arguments.map(\.positionAfterSkippingLeadingTrivia)
-            violations.append(
+            trackedViolations.append(
                 contentsOf: violations(
-                    argumentPositions: argumentPositions,
+                    argumentPositions: arguments.map(\.positionAfterSkippingLeadingTrivia),
                     arguments: arguments,
                     callNode: node
                 )
+            )
+        }
+
+        override func visitPost(_: SourceFileSyntax) {
+            // Remove disabled corrections first so they cannot suppress enabled nested corrections.
+            removeDisabledCorrections()
+            removeOverlappingCorrections()
+            violations = trackedViolations.map(\.violation)
+        }
+
+        private func isEnabled(at position: AbsolutePosition) -> Bool {
+            let location = Location(file: file, position: position)
+            return !disabledRegions.contains { $0.contains(location) }
+        }
+
+        /// Keeps disabled violations visible without sending their corrections to the correction engine.
+        private func removeDisabledCorrections() {
+            for index in trackedViolations.indices {
+                let tracked = trackedViolations[index]
+                guard tracked.violation.correction != nil else { continue }
+                if tracked.correctionUTF8Range == nil || !isEnabled(at: tracked.violation.position) {
+                    trackedViolations[index].violation = removingCorrection(from: tracked.violation)
+                }
+            }
+        }
+
+        /// Keeps independent corrections and removes only those intersecting an accepted correction.
+        private func removeOverlappingCorrections() {
+            let sortedCorrections: [IndexedCorrection] = trackedViolations.enumerated()
+                .compactMap { index, tracked in
+                    guard tracked.violation.correction != nil,
+                          let range = tracked.correctionUTF8Range else { return nil }
+                    return (index: index, utf8Range: range)
+                }
+                .sorted(by: correctionPrecedes)
+
+            var lastAcceptedEnd = Int.min
+            for correction in sortedCorrections {
+                guard correction.utf8Range.lowerBound >= lastAcceptedEnd else {
+                    let violation = trackedViolations[correction.index].violation
+                    trackedViolations[correction.index].violation = removingCorrection(from: violation)
+                    continue
+                }
+                lastAcceptedEnd = correction.utf8Range.upperBound
+            }
+        }
+
+        /// Sorts by start offset, then by descending end offset so outer corrections win.
+        /// Children are visited first, so the later entry wins when ranges are identical.
+        private func correctionPrecedes(_ lhs: IndexedCorrection, _ rhs: IndexedCorrection) -> Bool {
+            if lhs.utf8Range.lowerBound == rhs.utf8Range.lowerBound {
+                if lhs.utf8Range.upperBound == rhs.utf8Range.upperBound {
+                    return lhs.index > rhs.index
+                }
+                return lhs.utf8Range.upperBound > rhs.utf8Range.upperBound
+            }
+            return lhs.utf8Range.lowerBound < rhs.utf8Range.lowerBound
+        }
+
+        private func removingCorrection(from violation: ReasonedRuleViolation) -> ReasonedRuleViolation {
+            ReasonedRuleViolation(
+                position: violation.position,
+                reason: violation.reason,
+                severity: violation.severity,
+                correction: nil
+            )
+        }
+
+        private func trackedViolation(
+            position: AbsolutePosition,
+            reason: String,
+            correction: Correction?
+        ) -> TrackedViolation {
+            TrackedViolation(
+                violation: ReasonedRuleViolation(
+                    position: position,
+                    reason: reason,
+                    correction: correction?.ruleCorrection
+                ),
+                correctionUTF8Range: correction?.utf8Range
             )
         }
 
@@ -80,51 +190,46 @@ private extension MultilineCallArgumentsRule {
             argumentPositions: [AbsolutePosition],
             arguments: [LabeledExprSyntax],
             callNode: FunctionCallExprSyntax
-        ) -> [ReasonedRuleViolation] {
+        ) -> [TrackedViolation] {
             guard let firstPosition = argumentPositions.first else { return [] }
 
             let firstLine = line(for: firstPosition)
             let allOnSameLine = argumentPositions.allSatisfy { line(for: $0) == firstLine }
 
             if allOnSameLine {
+                let position: AbsolutePosition
+                let reason: String
                 if !configuration.allowsSingleLine {
-                    return [
-                        ReasonedRuleViolation(
-                            position: argumentPositions[1],
-                            reason: Reason.singleLineMultipleArgumentsNotAllowed,
-                            correction: correctSingleLine(arguments: arguments, callNode: callNode)
-                        ),
-                    ]
+                    position = argumentPositions[1]
+                    reason = Reason.singleLineMultipleArgumentsNotAllowed
+                } else if let max = configuration.maxNumberOfSingleLineParameters,
+                          argumentPositions.count > max {
+                    position = argumentPositions[max]
+                    reason = Reason.tooManyArgumentsOnSingleLine(max: max)
+                } else {
+                    return []
                 }
 
-                if let max = configuration.maxNumberOfSingleLineParameters,
-                   argumentPositions.count > max {
-                    return [
-                        ReasonedRuleViolation(
-                            position: argumentPositions[max],
-                            reason: Reason.tooManyArgumentsOnSingleLine(max: max),
-                            correction: correctSingleLine(arguments: arguments, callNode: callNode)
-                        ),
-                    ]
-                }
-
-                return []
+                return [
+                    trackedViolation(
+                        position: position,
+                        reason: reason,
+                        correction: correctSingleLine(
+                            arguments: arguments,
+                            callNode: callNode,
+                            canAutoCorrect: canAutoCorrect(arguments: arguments, callNode: callNode)
+                        )
+                    ),
+                ]
             }
-
-            let hasArgsComments = arguments.contains(where: \.hasComments)
-            let baseIndent = baseIndent(for: callNode)
 
             guard let violation = fullExpansionViolation(
                 arguments: arguments,
-                callNode: callNode,
-                hasComments: hasArgsComments,
-                baseIndent: baseIndent
+                callNode: callNode
             ) else {
                 return multilineViolations(
                     arguments: arguments,
-                    callNode: callNode,
-                    hasComments: hasArgsComments,
-                    baseIndent: baseIndent
+                    callNode: callNode
                 )
             }
             return [violation]
@@ -132,14 +237,11 @@ private extension MultilineCallArgumentsRule {
 
         private func fullExpansionViolation(
             arguments: [LabeledExprSyntax],
-            callNode: FunctionCallExprSyntax,
-            hasComments: Bool,
-            baseIndent: String
-        ) -> ReasonedRuleViolation? {
+            callNode: FunctionCallExprSyntax
+        ) -> TrackedViolation? {
             guard
                 arguments.count == 2,
                 let rightParen = callNode.rightParen,
-                !hasComments,
                 let comma = arguments[0].trailingComma, comma.presence != .missing,
                 !endsWithClosingToken(argument: arguments[0])
             else { return nil }
@@ -157,25 +259,26 @@ private extension MultilineCallArgumentsRule {
                   firstStartLine != secondStartLine,
                   line(for: rightParen.positionAfterSkippingLeadingTrivia) == secondStartLine else { return nil }
 
-            return ReasonedRuleViolation(
+            let canCorrect = canAutoCorrect(arguments: arguments, callNode: callNode)
+            return trackedViolation(
                 position: secondStart,
                 reason: Reason.newlineRequiredAfterCommaInMultilineCall,
-                correction: correctFullyExpanded(
+                correction: canCorrect ? correctFullyExpanded(
                     firstArgument: first,
                     lastArgument: second,
                     rightParen: rightParen,
-                    baseIndent: baseIndent
-                )
+                    baseIndent: baseIndent(for: callNode)
+                ) : nil
             )
         }
 
         private func multilineViolations(
             arguments: [LabeledExprSyntax],
-            callNode: FunctionCallExprSyntax,
-            hasComments: Bool,
-            baseIndent: String
-        ) -> [ReasonedRuleViolation] {
-            var result: [ReasonedRuleViolation] = []
+            callNode: FunctionCallExprSyntax
+        ) -> [TrackedViolation] {
+            var result: [TrackedViolation] = []
+            let canCorrect = canAutoCorrect(arguments: arguments, callNode: callNode)
+            let baseIndent = canCorrect ? baseIndent(for: callNode) : ""
             for index in arguments.indices.dropLast() {
                 let currentArgument = arguments[index]
                 let next = arguments[index + 1]
@@ -187,17 +290,17 @@ private extension MultilineCallArgumentsRule {
                 let nextStartLine = line(for: nextStart)
 
                 if currentStartLine == nextStartLine {
-                    let correction: ReasonedRuleViolation.ViolationCorrection? = if hasComments {
-                        nil
-                    } else {
+                    let correction: Correction? = if canCorrect {
                         correctNewlineAndIndent(
                             start: currentArgument.endPositionBeforeTrailingTrivia,
                             end: nextStart,
                             baseIndent: baseIndent
                         )
+                    } else {
+                        nil
                     }
                     result.append(
-                        ReasonedRuleViolation(
+                        trackedViolation(
                             position: nextStart,
                             reason: Reason.eachArgumentMustStartOnOwnLine,
                             correction: correction
@@ -207,27 +310,27 @@ private extension MultilineCallArgumentsRule {
                     let commaLine = line(for: comma.positionAfterSkippingLeadingTrivia)
                     guard commaLine == nextStartLine else { continue }
 
-                    let correction: ReasonedRuleViolation.ViolationCorrection? = if hasComments {
+                    let correction: Correction? = if !canCorrect {
                         nil
                     } else if let rightParen = callNode.rightParen,
                               index == arguments.count - 2,
                               line(for: rightParen.positionAfterSkippingLeadingTrivia) == nextStartLine {
                         correctCloseParen(
-                            comma: comma,
+                            currentArgument: currentArgument,
                             lastArgument: next,
                             rightParen: rightParen,
                             baseIndent: baseIndent
                         )
                     } else {
-                        correctNewlineAndIndent(
-                            start: comma.endPositionBeforeTrailingTrivia,
+                        correctNewlineAfterComma(
+                            argument: currentArgument,
                             end: nextStart,
                             baseIndent: baseIndent
                         )
                     }
 
                     result.append(
-                        ReasonedRuleViolation(
+                        trackedViolation(
                             position: nextStart,
                             reason: Reason.newlineRequiredAfterCommaInMultilineCall,
                             correction: correction
@@ -242,11 +345,23 @@ private extension MultilineCallArgumentsRule {
             start: AbsolutePosition,
             end: AbsolutePosition,
             baseIndent: String
-        ) -> ReasonedRuleViolation.ViolationCorrection {
-            ReasonedRuleViolation.ViolationCorrection(
+        ) -> Correction {
+            Correction(
                 start: start,
                 end: end,
                 replacement: "\n" + (baseIndent + oneLevel)
+            )
+        }
+
+        private func correctNewlineAfterComma(
+            argument: LabeledExprSyntax,
+            end: AbsolutePosition,
+            baseIndent: String
+        ) -> Correction {
+            Correction(
+                start: argument.expression.endPositionBeforeTrailingTrivia,
+                end: end,
+                replacement: ",\n" + (baseIndent + oneLevel)
             )
         }
 
@@ -256,20 +371,36 @@ private extension MultilineCallArgumentsRule {
                 .replacingOccurrences(of: "\r", with: "\n")
         }
 
-        private func reindentedText(argument: LabeledExprSyntax) -> String {
-            normalizedText(argument: argument).indent(by: oneLevel, skipFirst: true, skipEmptyLines: false)
+        private func commaSeparatedText(argument: LabeledExprSyntax, forceComma: Bool) -> String {
+            var text = normalizedText(argument: argument)
+            let hasSourceComma = argument.trailingComma.map { $0.presence != .missing } ?? false
+            if hasSourceComma {
+                while let last = text.last, last.isWhitespace || last == "," {
+                    text.removeLast()
+                }
+            }
+            if forceComma || hasSourceComma {
+                text += ","
+            }
+            return text.indent(
+                by: oneLevel,
+                skipFirst: true,
+                skipEmptyLines: false
+            )
         }
 
         private func correctCloseParen(
-            comma: TokenSyntax,
+            currentArgument: LabeledExprSyntax,
             lastArgument: LabeledExprSyntax,
             rightParen: TokenSyntax,
             baseIndent: String
-        ) -> ReasonedRuleViolation.ViolationCorrection {
-            ReasonedRuleViolation.ViolationCorrection(
-                start: comma.endPositionBeforeTrailingTrivia,
+        ) -> Correction {
+            let lastArgumentText = commaSeparatedText(argument: lastArgument, forceComma: false)
+
+            return Correction(
+                start: currentArgument.expression.endPositionBeforeTrailingTrivia,
                 end: rightParen.positionAfterSkippingLeadingTrivia,
-                replacement: "\n" + baseIndent + oneLevel + reindentedText(argument: lastArgument) + "\n" + baseIndent
+                replacement: ",\n" + baseIndent + oneLevel + lastArgumentText + "\n" + baseIndent
             )
         }
 
@@ -278,26 +409,27 @@ private extension MultilineCallArgumentsRule {
             lastArgument: LabeledExprSyntax,
             rightParen: TokenSyntax,
             baseIndent: String
-        ) -> ReasonedRuleViolation.ViolationCorrection {
+        ) -> Correction {
             let indent = baseIndent + oneLevel
-            let reindented = reindentedText(argument: firstArgument)
+            let first = commaSeparatedText(argument: firstArgument, forceComma: true)
+            let last = commaSeparatedText(argument: lastArgument, forceComma: false)
 
-            return ReasonedRuleViolation.ViolationCorrection(
+            return Correction(
                 start: firstArgument.position,
                 end: rightParen.endPositionBeforeTrailingTrivia,
-                replacement: "\n" + indent + reindented + "\n" + indent + reindentedText(argument: lastArgument)
+                replacement: "\n" + indent + first + "\n" + indent + last
                 + "\n" + baseIndent + ")"
             )
         }
 
         private func correctSingleLine(
             arguments: [LabeledExprSyntax],
-            callNode: FunctionCallExprSyntax
-        ) -> ReasonedRuleViolation.ViolationCorrection? {
+            callNode: FunctionCallExprSyntax,
+            canAutoCorrect: Bool
+        ) -> Correction? {
             guard
                 let firstArgument = arguments.first,
-                !shouldSuppressSingleLineCorrection(for: callNode),
-                !arguments.contains(where: \.hasComments),
+                canAutoCorrect,
                 let rightParen = callNode.rightParen
             else { return nil }
 
@@ -305,12 +437,11 @@ private extension MultilineCallArgumentsRule {
             let indent = baseIndent + oneLevel
 
             let argLines = arguments.enumerated().map { index, arg -> String in
-                let argText = reindentedText(argument: arg)
-                let needsComma = index < arguments.count - 1 && arg.trailingComma?.presence == .missing
-                return indent + argText + (needsComma ? "," : "")
+                let argText = commaSeparatedText(argument: arg, forceComma: index < arguments.count - 1)
+                return indent + argText
             }
 
-            return ReasonedRuleViolation.ViolationCorrection(
+            return Correction(
                 start: firstArgument.position,
                 end: rightParen.endPositionBeforeTrailingTrivia,
                 replacement: "\n" + (argLines + [baseIndent + ")"]).joined(separator: "\n")
@@ -338,34 +469,11 @@ private extension MultilineCallArgumentsRule {
             return style.indentation(for: style.levelCount(in: rawIndent))
         }
 
-        private func shouldSuppressSingleLineCorrection(for callNode: FunctionCallExprSyntax) -> Bool {
-            var node = Syntax(callNode)
-            var inArguments = false
-            while let parent = node.parent {
-                if parent.is(LabeledExprSyntax.self) || parent.is(LabeledExprListSyntax.self) {
-                    inArguments = true
-                } else if let outerCall = parent.as(FunctionCallExprSyntax.self), inArguments {
-                    let outerArguments = Array(outerCall.arguments)
-                    if outerArguments.count > 1 {
-                        let outerPositions = outerArguments.map(\.positionAfterSkippingLeadingTrivia)
-                        let firstLine = outerPositions.first.map { line(for: $0) } ?? 0
-                        if outerPositions.allSatisfy({ line(for: $0) == firstLine }),
-                           !outerArguments.contains(where: \.hasComments) {
-                            if !configuration.allowsSingleLine {
-                                return true
-                            }
-                            if let max = configuration.maxNumberOfSingleLineParameters,
-                               outerPositions.count > max {
-                                return true
-                            }
-                        }
-                    }
-                } else if inArguments {
-                    break
-                }
-                node = parent
-            }
-            return false
+        private func canAutoCorrect(
+            arguments: [LabeledExprSyntax],
+            callNode: FunctionCallExprSyntax
+        ) -> Bool {
+            !arguments.contains(where: \.hasComments) && !callNode.hasCommentsAroundArguments
         }
 
         private func startPosition(of argument: LabeledExprSyntax) -> AbsolutePosition {
@@ -395,6 +503,11 @@ private extension LabeledExprSyntax {
 }
 
 private extension FunctionCallExprSyntax {
+    var hasCommentsAroundArguments: Bool {
+        leftParen?.trailingTrivia.containsComments == true ||
+            rightParen?.leadingTrivia.containsComments == true
+    }
+
     /// Returns `true` when this call (or a call containing this call) appears inside a
     /// pattern-matching pattern (`if case`, `switch case`, `for case`, `catch`),
     /// where SwiftSyntax wraps expressions in `ExpressionPatternSyntax`.

@@ -56,6 +56,9 @@
 * Fix slow cache lookup due to unnecessary copying, resulting in large speed
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
+* Preserve comments attached to the parentheses of a call and re-attach commas
+  separated from their argument when correcting `multiline_call_arguments`.  
+  [GandaLF2006](https://github.com/GandaLF2006)
 
 ## 0.65.1: Fresh Folded Fixtures
 

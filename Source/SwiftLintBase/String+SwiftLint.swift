@@ -1,5 +1,4 @@
 import Foundation
-import SourceKittenFramework
 
 public extension String {
     func hasTrailingWhitespace() -> Bool {
@@ -73,38 +72,23 @@ public extension String {
         reduce(0) { $1 == character ? $0 + 1 : $0 }
     }
 
-    /// If self is a path, this method can be used to get a path expression relative to a root directory
-    func path(relativeTo rootDirectory: String) -> String {
-        let normalizedRootDir = rootDirectory.bridge().standardizingPath
-        let normalizedSelf = bridge().standardizingPath
-        if normalizedRootDir.isEmpty {
-            return normalizedSelf
-        }
-        var rootDirComps = normalizedRootDir.components(separatedBy: "/")
-        let rootDirCompsCount = rootDirComps.count
-
-        while true {
-            let sharedRootDir = rootDirComps.joined(separator: "/")
-            if normalizedSelf == sharedRootDir || normalizedSelf.hasPrefix(sharedRootDir + "/") {
-                let path = (0 ..< rootDirCompsCount - rootDirComps.count).map { _ in "/.." }.flatMap(\.self)
-                    + String(normalizedSelf.dropFirst(sharedRootDir.count))
-                return String(path.dropFirst()) // Remove leading '/'
-            }
-            rootDirComps = rootDirComps.dropLast()
-        }
-    }
-
     func deletingPrefix(_ prefix: String) -> String {
         guard hasPrefix(prefix) else { return self }
         return String(dropFirst(prefix.count))
     }
 
     func indent(by spaces: Int, skipFirst: Bool = false, skipEmptyLines: Bool = true) -> String {
+        indent(by: String(repeating: " ", count: spaces), skipFirst: skipFirst, skipEmptyLines: skipEmptyLines)
+    }
+
+    func indent(by indentation: String, skipFirst: Bool = false, skipEmptyLines: Bool = true) -> String {
         let lines = components(separatedBy: "\n")
         if skipFirst, let firstLine = lines.first {
-            return firstLine + "\n" + lines.dropFirst().indent(by: spaces, skipEmptyLines: skipEmptyLines)
+            let rest = lines.dropFirst()
+            guard !rest.isEmpty else { return firstLine }
+            return firstLine + "\n" + rest.indent(by: indentation, skipEmptyLines: skipEmptyLines)
         }
-        return lines.indent(by: spaces, skipEmptyLines: skipEmptyLines)
+        return lines.indent(by: indentation, skipEmptyLines: skipEmptyLines)
     }
 
     func linesPrefixed(with prefix: Self) -> Self {
@@ -127,11 +111,15 @@ public extension String {
 
 private extension Sequence where Element == String {
     func indent(by spaces: Int, skipEmptyLines: Bool = true) -> String {
+        indent(by: String(repeating: " ", count: spaces), skipEmptyLines: skipEmptyLines)
+    }
+
+    func indent(by indentation: String, skipEmptyLines: Bool = true) -> String {
         map { line in
             if skipEmptyLines, line.isEmpty {
                 return line
             }
-            return String(repeating: " ", count: spaces) + line
+            return indentation + line
         }
         .joined(separator: "\n")
     }

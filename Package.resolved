@@ -23,8 +23,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/jpsim/SourceKitten.git",
       "state" : {
-        "revision" : "6529c17fe80dd94843a3df7ed3e6a239790d5c91",
-        "version" : "0.37.3"
+        "revision" : "1cde6e9fb78e64f9b9d38c4992cac4f071d7eb63",
+        "version" : "0.39.0"
       }
     },
     {
@@ -50,8 +50,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swiftlang/swift-syntax.git",
       "state" : {
-        "revision" : "a8b1c535647243d603b6772e7e8306c993a0c188",
-        "version" : "605.0.0-prerelease-2026-06-26"
+        "revision" : "50f05be65f674bfa5f0cf6652dc5e020b7b9942d",
+        "version" : "605.0.0-prerelease-2026-09-15"
       }
     },
     {

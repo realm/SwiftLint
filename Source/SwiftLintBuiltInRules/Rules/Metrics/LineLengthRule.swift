@@ -12,16 +12,16 @@ struct LineLengthRule: Rule {
         name: "Line Length",
         description: "Lines should not span too many characters.",
         kind: .metrics,
-        nonTriggeringExamples: [
-            Example(String(repeating: "/", count: 120) + ""),
-            Example(String(repeating: "#colorLiteral(red: 0.9607843161, green: 0.7058823705, blue: 0.200000003, alpha: 1)", count: 120) + ""),
-            Example(String(repeating: "#imageLiteral(resourceName: \"image.jpg\")", count: 120) + ""),
-        ],
-        triggeringExamples: [
-            Example(String(repeating: "/", count: 121) + ""),
-            Example(String(repeating: "#colorLiteral(red: 0.9607843161, green: 0.7058823705, blue: 0.200000003, alpha: 1)", count: 121) + ""),
-            Example(String(repeating: "#imageLiteral(resourceName: \"image.jpg\")", count: 121) + ""),
-        ].skipWrappingInCommentTests().skipWrappingInStringTests()
+        nonTriggeringExamples: #examples([
+            String(repeating: "/", count: 120).asExample(),
+            String(repeating: "#colorLiteral(red: 0.9607843161, green: 0.7058823705, blue: 0.200000003, alpha: 1)", count: 120).asExample(),
+            String(repeating: "#imageLiteral(resourceName: \"image.jpg\")", count: 120).asExample(),
+        ]),
+        triggeringExamples: #examples([
+            String(repeating: "/", count: 121).asExample(),
+            String(repeating: "#colorLiteral(red: 0.9607843161, green: 0.7058823705, blue: 0.200000003, alpha: 1)", count: 121).asExample(),
+            String(repeating: "#imageLiteral(resourceName: \"image.jpg\")", count: 121).asExample(),
+        ]).skipWrappingInCommentTests().skipWrappingInStringTests()
     )
 }
 
@@ -252,7 +252,22 @@ private extension String {
             guard let urlDetector = try? NSDataDetector(types: types) else {
                 return self
             }
-            return urlDetector.stringByReplacingMatches(in: self, options: [], range: range, withTemplate: "")
+            var result = self
+            for match in urlDetector.matches(in: self, options: [], range: range).reversed() {
+                guard let matchedRange = Range(match.range, in: self),
+                      String(self[matchedRange]).hasExplicitURLSyntax,
+                      let replacementRange = Range(match.range, in: result) else {
+                    continue
+                }
+                result.removeSubrange(replacementRange)
+            }
+            return result
         #endif
+    }
+
+    private var hasExplicitURLSyntax: Bool {
+        let pattern =
+            "(?i)^(?:[a-z][\\w-]+:(?:/{1,3}|[a-z0-9%])|www\\d{0,3}[.]|[a-z0-9.\\-]+[.][a-z]{2,4}/)"
+        return regex(pattern).firstMatch(in: self, range: fullNSRange) != nil
     }
 }

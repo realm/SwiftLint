@@ -43,7 +43,7 @@ public struct Example: Sendable {
     /// why a rule is applied and where not. Complex examples with rarely used language constructs or
     /// pathological use cases which are indeed important to test but not helpful for understanding can be
     /// hidden from the documentation with this option.
-    package let excludeFromDocumentation: Bool
+    package var excludeFromDocumentation: Bool
 
     /// Specifies whether the test example should be the only example run during the current test case execution.
     package var isFocused: Bool
@@ -66,7 +66,7 @@ public extension Example {
     ///                           Defaults to the file where this initializer is called.
     ///   - line:                 The line in the file where the example is located.
     ///                           Defaults to the line where this initializer is called.
-    init(_ code: String,
+    init(code: String,
          configuration: [String: any Sendable]? = nil,
          testMultiByteOffsets: Bool = true,
          testWrappingInComment: Bool = true,
@@ -74,10 +74,10 @@ public extension Example {
          testDisableCommand: Bool = true,
          testOnLinux: Bool = true,
          testOnWindows: Bool = true,
+         excludeFromDocumentation: Bool = false,
          fileID: String = #fileID,
          file: StaticString = #filePath,
-         line: UInt = #line,
-         excludeFromDocumentation: Bool = false) {
+         line: UInt = #line) {
         self.code = code
         self.configuration = configuration
         self.testMultiByteOffsets = testMultiByteOffsets
@@ -91,6 +91,22 @@ public extension Example {
         self.testWrappingInString = testWrappingInString
         self.testDisableCommand = testDisableCommand
         self.isFocused = false
+    }
+
+    /// Convenience init so that arrays can mix string literals with concrete `Example`s,
+    /// and still get the right file and line information. Used by the `#examples` and `#corrections`
+    /// macros to re-capture the file and line of each element at its call site.
+    init(
+        _ other: Example,
+        fileID: String = #fileID,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        var new = other
+        new.fileID = fileID
+        new.file = file
+        new.line = line
+        self = new
     }
 
     /// Returns the same example, but with the `code` that is passed in
@@ -107,36 +123,81 @@ public extension Example {
     }
 }
 
-extension Example {
+public extension Example {
+    /// Returns the same example, but configured to skip the test that wraps it in a comment.
     func skipWrappingInCommentTest() -> Self {
         var new = self
         new.testWrappingInComment = false
         return new
     }
 
+    /// Returns the same example, but configured to skip the test that wraps it in a string.
     func skipWrappingInStringTest() -> Self {
         var new = self
         new.testWrappingInString = false
         return new
     }
 
+    /// Returns the same example, but configured to skip the multi-byte offset test.
     func skipMultiByteOffsetTest() -> Self {
         var new = self
         new.testMultiByteOffsets = false
         return new
     }
 
+    /// Returns the same example, but configured to skip the disable-command test.
     func skipDisableCommandTest() -> Self {
         var new = self
         new.testDisableCommand = false
         return new
     }
 
-    /// Makes the current example focused. This is for debugging purposes only.
-    public func focused() -> Example { // swiftlint:disable:this unused_declaration
+    /// Makes this example focused, so that only this and other focused tests run. For debugging purposes only.
+    func focused() -> Example {
         var new = self
         new.isFocused = true
         return new
+    }
+}
+
+public extension String {
+    /// Wraps this code in an `Example`, applying the specified properties.
+    func asExample(
+        configuration: [String: any Sendable]? = nil,
+        testMultiByteOffsets: Bool = true,
+        testWrappingInComment: Bool = true,
+        testWrappingInString: Bool = true,
+        testDisableCommand: Bool = true,
+        testOnLinux: Bool = true,
+        testOnWindows: Bool = true,
+        excludeFromDocumentation: Bool = false,
+        fileID: String = #fileID,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> Example {
+        Example(
+            code: self,
+            configuration: configuration,
+            testMultiByteOffsets: testMultiByteOffsets,
+            testWrappingInComment: testWrappingInComment,
+            testWrappingInString: testWrappingInString,
+            testDisableCommand: testDisableCommand,
+            testOnLinux: testOnLinux,
+            testOnWindows: testOnWindows,
+            excludeFromDocumentation: excludeFromDocumentation,
+            fileID: fileID,
+            file: file,
+            line: line
+        )
+    }
+
+    /// Makes this example focused, so that only this and other focused tests run. For debugging purposes only.
+    func focused(
+        fileID: String = #fileID,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> Example {
+        asExample(fileID: fileID, file: file, line: line).focused()
     }
 }
 
@@ -161,6 +222,32 @@ extension Example: Comparable {
     public static func < (lhs: Example, rhs: Example) -> Bool {
         lhs.code < rhs.code
     }
+}
+
+// This conformance exists only so the `#examples` and `#corrections` macros can declare their parameters as
+// `[Example]` and `[Example: Example]`. That lets an unsupported element (e.g. an `Int`) fail as a plain type
+// error on the literal the developer wrote, instead of as a confusing macro-expansion failure. The macros rewrite
+// every string literal into an `Example(code:file:line:)` call that carries a real source location, so these
+// initializers must never actually run: a bare, unlabeled `Example("…")` would reach one and trap. Write
+// `Example(code: "…")` instead. They can't be marked `@available(*, unavailable)` because that would stop them
+// from satisfying the protocol requirement and break the literal conversion the macros rely on.
+extension Example: ExpressibleByStringInterpolation {
+    // swiftlint:disable:next unavailable_function
+    public init(stringLiteral _: String) {
+        preconditionFailure(Self.literalInitializerMessage)
+    }
+
+    // swiftlint:disable:next unavailable_function
+    public init(stringInterpolation _: DefaultStringInterpolation) {
+        preconditionFailure(Self.literalInitializerMessage)
+    }
+
+    private static let literalInitializerMessage = """
+        'Example' type does not support string-literal initialization at runtime. Alternatives:
+          1. Use "foo".asExample().
+          2. Use Example(code: "foo").
+          3. Use the #examples or #corrections macros.
+        """
 }
 
 public extension Array where Element == Example {

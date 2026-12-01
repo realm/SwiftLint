@@ -1,3 +1,4 @@
+import SwiftLintCore
 import SwiftSyntax
 
 @SwiftSyntaxRule(optIn: true)
@@ -16,6 +17,11 @@ struct CollectionAlignmentRule: Rule {
 
 private extension CollectionAlignmentRule {
     final class Visitor: ViolationsSyntaxVisitor<ConfigurationType> {
+        // Computed once per file: `SourceLocationConverter.sourceLines` materializes every line of the
+        // file as a new `[String]` on each access, and the dictionary path below reads it once per
+        // element, which is quadratic in files holding large dictionary literals.
+        private lazy var sourceLines = locationConverter.sourceLines
+
         override func visitPost(_ node: ArrayExprSyntax) {
             let locations = node.elements.map { element in
                 locationConverter.location(for: element.positionAfterSkippingLeadingTrivia)
@@ -31,7 +37,7 @@ private extension CollectionAlignmentRule {
 
                 let graphemeColumn: Int
                 let graphemeClusters = String(
-                    locationConverter.sourceLines[location.line - 1].utf8.prefix(location.column - 1)
+                    sourceLines[location.line - 1].utf8.prefix(location.column - 1)
                 )
                 if let graphemeClusters {
                     graphemeColumn = graphemeClusters.count + 1
@@ -93,16 +99,16 @@ extension CollectionAlignmentRule {
         }
 
         private var alignColonsTriggeringExamples: [Example] {
-            [
-                Example("""
+            #examples([
+                """
                 doThings(arg: [
                     "foo": 1,
                     "bar": 2,
                     "fizz"↓: 2,
                     "buzz"↓: 2
                 ])
-                """),
-                Example("""
+                """,
+                """
                 let abc = [
                     "alpha": "a",
                     "beta"↓: "b",
@@ -110,28 +116,28 @@ extension CollectionAlignmentRule {
                     "delta": "d",
                     "epsilon"↓: "e"
                 ]
-                """),
-                Example("""
+                """,
+                """
                 var weirdColons = [
                     "a"    :  1,
                     "b"  ↓:2,
                     "c"    :      3
                 ]
-                """),
-            ]
+                """,
+            ])
         }
 
         private var alignColonsNonTriggeringExamples: [Example] {
-            [
-                Example("""
+            #examples([
+                """
                 doThings(arg: [
                     "foo": 1,
                     "bar": 2,
                    "fizz": 2,
                    "buzz": 2
                 ])
-                """),
-                Example("""
+                """,
+                """
                 let abc = [
                     "alpha": "a",
                      "beta": "b",
@@ -139,32 +145,32 @@ extension CollectionAlignmentRule {
                     "delta": "d",
                   "epsilon": "e"
                 ]
-                """),
-                Example("""
+                """,
+                """
                 var weirdColons = [
                     "a"    :  1,
                       "b"  :2,
                        "c" :      3
                 ]
-                """),
-                Example("""
+                """,
+                """
                 NSAttributedString(string: "…", attributes: [.font: UIFont.systemFont(ofSize: 12, weight: .regular),
                                                   .foregroundColor: UIColor(white: 0, alpha: 0.2)])
-                """),
-            ]
+                """,
+            ])
         }
 
         private var alignLeftTriggeringExamples: [Example] {
-            [
-                Example("""
+            #examples([
+                """
                 doThings(arg: [
                     "foo": 1,
                     "bar": 2,
                    ↓"fizz": 2,
                    ↓"buzz": 2
                 ])
-                """),
-                Example("""
+                """,
+                """
                 let abc = [
                     "alpha": "a",
                      ↓"beta": "b",
@@ -172,28 +178,28 @@ extension CollectionAlignmentRule {
                     "delta": "d",
                   ↓"epsilon": "e"
                 ]
-                """),
-                Example("""
+                """,
+                """
                 let meals = [
                                 "breakfast": "oatmeal",
                                 "lunch": "sandwich",
                     ↓"dinner": "burger"
                 ]
-                """),
-            ]
+                """,
+            ])
         }
 
         private var alignLeftNonTriggeringExamples: [Example] {
-            [
-                Example("""
+            #examples([
+                """
                 doThings(arg: [
                     "foo": 1,
                     "bar": 2,
                     "fizz": 2,
                     "buzz": 2
                 ])
-                """),
-                Example("""
+                """,
+                """
                 let abc = [
                     "alpha": "a",
                     "beta": "b",
@@ -201,70 +207,70 @@ extension CollectionAlignmentRule {
                     "delta": "d",
                     "epsilon": "e"
                 ]
-                """),
-                Example("""
+                """,
+                """
                 let meals = [
                                 "breakfast": "oatmeal",
                                 "lunch": "sandwich",
                                 "dinner": "burger"
                 ]
-                """),
-                Example("""
+                """,
+                """
                 NSAttributedString(string: "…", attributes: [.font: UIFont.systemFont(ofSize: 12, weight: .regular),
                                                              .foregroundColor: UIColor(white: 0, alpha: 0.2)])
-                """),
-            ]
+                """,
+            ])
         }
 
         private var sharedTriggeringExamples: [Example] {
-            [
-                Example("""
+            #examples([
+                """
                 let coordinates = [
                     CLLocationCoordinate2D(latitude: 0, longitude: 33),
                         ↓CLLocationCoordinate2D(latitude: 0, longitude: 66),
                     CLLocationCoordinate2D(latitude: 0, longitude: 99)
                 ]
-                """),
-                Example("""
+                """,
+                """
                 var evenNumbers: Set<Int> = [
                     2,
                   ↓4,
                     6
                 ]
-                """),
-            ]
+                """,
+            ])
         }
 
         private var sharedNonTriggeringExamples: [Example] {
-            [
-                Example("""
+            #examples([
+                """
                 let coordinates = [
                     CLLocationCoordinate2D(latitude: 0, longitude: 33),
                     CLLocationCoordinate2D(latitude: 0, longitude: 66),
                     CLLocationCoordinate2D(latitude: 0, longitude: 99)
                 ]
-                """),
-                Example("""
+                """,
+                """
                 var evenNumbers: Set<Int> = [
                     2,
                     4,
                     6
                 ]
-                """),
-                Example("""
+                """,
+                """
                 let abc = [1, 2, 3, 4]
-                """),
-                Example("""
+                """,
+                """
                 let abc = [
                     1, 2, 3, 4
                 ]
-                """),
-                Example("""
+                """,
+                """
                 let abc = [
                     "foo": "bar", "fizz": "buzz"
                 ]
-                """),
-            ]
+                """,
+            ])
         }
     }
 }

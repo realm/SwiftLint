@@ -629,6 +629,11 @@ legacy_random:
   meta:
     opt-in: false
     correctable: false
+legacy_swiftui_aspect_ratio:
+  severity: warning
+  meta:
+    opt-in: false
+    correctable: true
 legacy_uigraphics_function:
   severity: warning
   meta:
@@ -704,7 +709,7 @@ multiline_call_arguments:
   allows_single_line: true
   meta:
     opt-in: true
-    correctable: false
+    correctable: true
 multiline_function_chains:
   severity: warning
   meta:
@@ -751,6 +756,7 @@ nimble_operator:
 no_empty_block:
   severity: warning
   disabled_block_types: []
+  allow_compact_empty_blocks: false
   meta:
     opt-in: true
     correctable: false
@@ -842,7 +848,6 @@ opening_brace:
   ignore_multiline_type_headers: false
   ignore_multiline_statement_conditions: false
   ignore_multiline_function_signatures: false
-  allow_multiline_func: false
   meta:
     opt-in: false
     correctable: true
@@ -1335,6 +1340,7 @@ unneeded_throws_rethrows:
     correctable: true
 unowned_variable_capture:
   severity: warning
+  allow_explicit_unsafe_unowned: false
   meta:
     opt-in: true
     correctable: false

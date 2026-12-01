@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - &checkout-step
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Get Swift version
@@ -70,10 +70,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - windows-version: 2025
+          - windows-version: '2025-vs2026'
             arch: amd64
             windows-display-name: 'Server 2025'
-          - windows-version: '11-arm'
+          - windows-version: '11-vs2026-arm'
             arch: arm64
             windows-display-name: '11 ARM'
     steps:
@@ -82,7 +82,7 @@ jobs:
           swift-version: ${{ env.SWIFT_VERSION }}
           swift-build: ${{ env.SWIFT_BUILD }}
           build_arch: ${{ matrix.arch }}
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

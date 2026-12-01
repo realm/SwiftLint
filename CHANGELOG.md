@@ -4,9 +4,7 @@
 
 ### Breaking
 
-* `Configuration.IndentationStyle` moved to `SwiftLintCore.IndentationStyle`.
-  Rules can now read the global `indentation` setting via `CurrentRule.configuration`.  
-  [GandaLF2006](https://github.com/GandaLF2006)
+* None.
 
 ### Experimental
 
@@ -14,14 +12,118 @@
 
 ### Enhancements
 
-* None.
+* Add autocorrection to the `multiline_call_arguments` rule, expanding single-line
+  and multi-line calls to one-argument-per-line, including nested calls whose closing
+  `)` would otherwise be stranded with the last argument.  
+  [GandaLF2006](https://github.com/GandaLF2006)
 
 ### Bug Fixes
+
+* Preserve inline comments when `control_statement` removes parentheses during
+  `swiftlint --fix`.  
+  [theamodhshetty](https://github.com/theamodhshetty)
+  [#6207](https://github.com/realm/SwiftLint/issues/6207)
+
+* Keep the formatting of multiline member chains when correcting
+  `legacy_swiftui_aspect_ratio`. The trivia between the base expression and
+  `.aspectRatio` is no longer collapsed onto a single line.  
+  [CraigSiemens](https://github.com/CraigSiemens)
+
+* Fix `unused_parameter` to treat `$`-prefixed closure parameters as used when
+  either their projected or unwrapped name is referenced.  
+  [SimplyDanny](https://github.com/SimplyDanny)
+  [#5740](https://github.com/realm/SwiftLint/issues/5740)
+
+* Fix `orphaned_doc_comment` to report documentation groups superseded by later
+  docs after a blank line.  
+  [Hokila](https://github.com/Hokila)
+  [#6897](https://github.com/realm/SwiftLint/issues/6897)
+
+* Fix nested configuration resolution when a relative file path is passed to
+  `swiftlint`.  
+  [Tomotaka Takahashi](https://github.com/tomotakatakahashi)
+
+* Speed up Xcode script input discovery when many files or file lists are
+  supplied.  
+  [ZainnQureshii](https://github.com/ZainnQureshii)
+  [#6031](https://github.com/realm/SwiftLint/issues/6031)
+
+* Fix `excluded` configuration being ignored when file paths matching a non-wildcard
+  exclusion pattern are passed as arguments.  
+  [Tomotaka Takahashi](https://github.com/tomotakatakahashi)
+  [#6795](https://github.com/realm/SwiftLint/issues/6795)
+
+## 0.65.1: Fresh Folded Fixtures
+
+### Breaking
+
+* `Configuration.IndentationStyle` moved to `SwiftLintCore.IndentationStyle`.
+  Rules can now read the global `indentation` setting via `CurrentRule.configuration`.  
+  [GandaLF2006](https://github.com/GandaLF2006)
+
+* Remove the deprecated `allow_multiline_func` option from the `opening_brace`
+  rule. Use `ignore_multiline_function_signatures` instead.  
+  [Brett-Best](https://github.com/Brett-Best)
+
+### Experimental
+
+* None.
+
+### Enhancements
+
+* Speed up the `collection_alignment` rule, which read the whole file's
+  source lines once per element of a dictionary literal.  
+  [Brett-Best](https://github.com/Brett-Best)
+
+* Compare the two operands of a comparison by walking their token streams in
+  the `identical_operands` rule instead of rendering both operands to strings,
+  so differing operands stop at the first mismatching token.  
+  [Brett-Best](https://github.com/Brett-Best)
+
+* Add `#examples` and `#corrections` macros that expand lists and
+  dictionaries of code strings into `Example`s, reducing boilerplate when
+  defining a rule's triggering/non-triggering examples and corrections. Adopt
+  them across the built-in rules.  
+  [ZevEisenberg](https://github.com/ZevEisenberg)
+
+* Add `allow_compact_empty_blocks` option to the `no_empty_block` rule to
+  allow empty blocks written compactly as `{}` while still flagging empty
+  blocks with any whitespace or newlines between the braces.  
+  [arimu1](https://github.com/arimu1)
+  [#6839](https://github.com/realm/SwiftLint/issues/6839)
+
+* Add `legacy_swiftui_aspect_ratio` rule to prefer `scaledToFit()` and
+  `scaledToFill()` over `aspectRatio(contentMode:)` with a constant
+  content mode.  
+  [DemiDevv](https://github.com/DemiDevv)
+  [#5713](https://github.com/realm/SwiftLint/issues/5713)
+
+### Bug Fixes
+
+* Add an opt-in `allow_explicit_unsafe_unowned` option to let the
+  `unowned_variable_capture` rule accept explicit `unowned(unsafe)` captures.  
+  [Yurii Bakurov](https://github.com/Yurii201811)
+  [#6817](https://github.com/realm/SwiftLint/issues/6817)
+
+* Fix `line_length` with `ignores_urls` enabled incorrectly ignoring property
+  accesses whose member names are valid top-level domains.  
+  [Arthur Liu](https://github.com/thliu21)
+  [#6811](https://github.com/realm/SwiftLint/issues/6811)
+
+* Fix baseline writing to store file locations as paths relative to the current working directory,
+  restoring baseline portability and avoiding absolute `file://` paths in generated baseline files.  
+  [SimplyDanny](https://github.com/SimplyDanny)
+  [#6812](https://github.com/realm/SwiftLint/issues/6812)
 
 * Fix correction behavior of `closure_spacing` rule when a closure contains only trivia (e.g. comments).  
   [SimplyDanny](https://github.com/SimplyDanny)
   [#6798](https://github.com/realm/SwiftLint/issues/6798)
   [#6799](https://github.com/realm/SwiftLint/issues/6799)
+
+* Fix `closure_end_indentation` moving closing braces to column 1 in files
+  with CRLF line endings when running `swiftlint --fix`.  
+  [sjh9714](https://github.com/sjh9714)
+  [#6598](https://github.com/realm/SwiftLint/issues/6598)
 
 ## 0.65.0: Fresh Folded Fixtures
 
@@ -254,7 +356,7 @@
   The modern replacement is safer, cleaner, Retina-aware and more performant.  
   [Dimitri Dupuis-Latour](https://github.com/DimDL)
   [#6268](https://github.com/realm/SwiftLint/issues/6268)
-
+  
 * Support access level modifiers on imports in `unused_imports` rule.  
   [SimplyDanny](https://github.com/SimplyDanny)
   [#6620](https://github.com/realm/SwiftLint/issues/6620)

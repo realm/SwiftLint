@@ -47,6 +47,7 @@
   exclusion pattern are passed as arguments.  
   [Tomotaka Takahashi](https://github.com/tomotakatakahashi)
   [#6795](https://github.com/realm/SwiftLint/issues/6795)
+
 * Stop `syntactic_sugar` from reporting and correcting types referenced with a
   module selector other than `Swift::`, such as `Foo::Array<Int>`, and report
   `Swift::Array<Int>()` in expressions.  

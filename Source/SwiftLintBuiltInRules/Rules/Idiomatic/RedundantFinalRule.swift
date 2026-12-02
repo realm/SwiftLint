@@ -14,6 +14,8 @@ struct RedundantFinalRule: Rule {
             and their members. Note that this may change in future Swift versions if actor inheritance is introduced.
 
             Additionally, `final` is redundant on members of a `final class` since they cannot be overridden.
+            Type members declared as `final class` are not reported. For them, `final class` means the same as
+            `static`.
             """,
         kind: .idiomatic,
         nonTriggeringExamples: #examples([
@@ -35,6 +37,13 @@ struct RedundantFinalRule: Rule {
             """
             class MyClass {
                 final func doWork() {}
+            }
+            """,
+            """
+            final class MyClass {
+                final class var value: Int { 0 }
+                final class func doWork() {}
+                final class subscript(index: Int) -> Int { index }
             }
             """,
         ]),
@@ -64,6 +73,12 @@ struct RedundantFinalRule: Rule {
                 final class C2 {
                     ↓final func doWork() {}
                 }
+            }
+            """,
+            """
+            final class MyClass {
+                ↓final func doWork() {}
+                final class func doMoreWork() {}
             }
             """,
         ]),
@@ -133,19 +148,21 @@ private extension RedundantFinalRule {
         }
 
         override func visitPost(_ node: FunctionDeclSyntax) {
-            if finalTypeStack.peek() == true, let finalModifier = node.modifiers.modifier(with: .final) {
-                addViolation(for: finalModifier)
-            }
+            collectViolation(for: node.modifiers)
         }
 
         override func visitPost(_ node: VariableDeclSyntax) {
-            if finalTypeStack.peek() == true, let finalModifier = node.modifiers.modifier(with: .final) {
-                addViolation(for: finalModifier)
-            }
+            collectViolation(for: node.modifiers)
         }
 
         override func visitPost(_ node: SubscriptDeclSyntax) {
-            if finalTypeStack.peek() == true, let finalModifier = node.modifiers.modifier(with: .final) {
+            collectViolation(for: node.modifiers)
+        }
+
+        private func collectViolation(for modifiers: DeclModifierListSyntax) {
+            // `final class` members are equivalent to `static` ones. Removing `final` would leave a `class` member.
+            if finalTypeStack.peek() == true, !modifiers.contains(keyword: .class),
+               let finalModifier = modifiers.modifier(with: .final) {
                 addViolation(for: finalModifier)
             }
         }

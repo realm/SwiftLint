@@ -53,6 +53,11 @@
   [Tomotaka Takahashi](https://github.com/tomotakatakahashi)
   [#6795](https://github.com/realm/SwiftLint/issues/6795)
 
+* Stop `redundant_final` from reporting `final class` members of final classes,
+  which made it undo the `non_overridable_class_declaration` rule's correction.  
+  [nu11waredev](https://github.com/nu11waredev)
+  [#6936](https://github.com/realm/SwiftLint/issues/6936)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

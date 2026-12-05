@@ -49,12 +49,6 @@ mint install realm/SwiftLint
 
 ## 사용 방법
 
-### 프레젠테이션
-
-프로젝트에 SwiftLint를 통합하기 위한 권장 사용 방식의 전반적인 개요를 알고 싶다면, 아래 프레젠테이션 영상을 보거나 스크립트를 읽어보면 좋습니다.
-
-[![Presentation](assets/presentation.svg)](https://youtu.be/9Z1nTMTejqU)
-
 ### Xcode
 
 SwiftLint를 Xcode 프로젝트에 통합하여 IDE 상에 경고나 에러를 표시할 수 있습니다. 프로젝트의 파일 내비게이터에서 타겟 앱을 선택 후 "Build Phases" 탭으로 이동합니다. + 버튼을 클릭한 후 "Run Script Phase"를 선택합니다. 그 후 아래 스크립트를 추가하기만 하면 됩니다.

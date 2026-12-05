@@ -24,13 +24,6 @@ By participating, you are expected to uphold this code.
 > [中文](https://github.com/realm/SwiftLint/blob/main/README_CN.md),
 > [한국어](https://github.com/realm/SwiftLint/blob/main/README_KR.md)
 
-## Video Introduction
-
-To get a high-level overview of SwiftLint, we encourage you to watch this
-presentation recorded January 9th, 2017 by JP Simard (transcript provided):
-
-[![Presentation](https://raw.githubusercontent.com/realm/SwiftLint/main/assets/presentation.svg)](https://youtu.be/9Z1nTMTejqU)
-
 ## Installation
 
 ### [Swift Package Manager](https://github.com/apple/swift-package-manager)

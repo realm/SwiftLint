@@ -67,7 +67,7 @@ struct TrailingClosureRule: Rule {
             "foo.something(param1: { _ in true }, param2: 0, param3: ↓{ _ in false })":
                 "foo.something(param1: { _ in true }, param2: 0) { _ in false }",
             "f(a: ↓{ g(b: ↓{ 1 }) })":
-                "f { g { 1 }}",
+                "f { g { 1 } }",
             """
                 for n in list {
                     n.forEach(↓{ print($0) })
@@ -88,7 +88,7 @@ struct TrailingClosureRule: Rule {
             "foo.map(↓{ $0 + 1 })".asExample(configuration: onlySingleMutedConfig):
                 "foo.map { $0 + 1 }".asExample(configuration: onlySingleMutedConfig),
             "f(↓{ g(↓{ 1 }) })".asExample(configuration: onlySingleMutedConfig):
-                "f { g { 1 }}".asExample(configuration: onlySingleMutedConfig),
+                "f { g { 1 } }".asExample(configuration: onlySingleMutedConfig),
             """
                 for n in list {
                     n.forEach(↓{ print($0) })
@@ -105,6 +105,14 @@ struct TrailingClosureRule: Rule {
                     f(a: 1, // comment
                     b: 2) /* comment */ { 3 }
                     """,
+            "let a = xs.firstIndex(where: ↓{ $0 != nil }) ?? xs.endIndex":
+                "let a = xs.firstIndex { $0 != nil } ?? xs.endIndex",
+            "let a = xs.contains(where: ↓{ $0.isOk }) ? 1 : 2":
+                "let a = xs.contains { $0.isOk } ? 1 : 2",
+            "let a = xs.reduce(0, ↓{ $0 + $1 }) + 1":
+                "let a = xs.reduce(0) { $0 + $1 } + 1",
+            "let a = xs.map(↓{ $0 }) // comment":
+                "let a = xs.map { $0 } // comment",
             """
                 f(a: 2, c: /* comment */ { 3 } /* comment */)
                 """: """
@@ -238,9 +246,16 @@ private extension FunctionCallExprSyntax {
         let leadingTrivia = lastTriviaInArguments?
             .removingLeadingNewlines()
             .appendingMissingSpace() ?? []
+        // What followed the closing parenthesis, like the space in `f({ 1 }) ?? 2`, now has to follow the closure.
+        let trailingTrivia = lastDistinctClosureParameter.trailingTrivia.merging(rightParen?.trailingTrivia)
 
-        return dropLastArgument()
-            .with(\.trailingClosure, lastDistinctClosureParameter.with(\.leadingTrivia, leadingTrivia))
+        var converted = dropLastArgument()
+        converted.rightParen?.trailingTrivia = []
+        return converted
+            .with(
+                \.trailingClosure,
+                lastDistinctClosureParameter.with(\.leadingTrivia, leadingTrivia).with(\.trailingTrivia, trailingTrivia)
+            )
             .with(\.calledExpression.trailingTrivia, [])
     }
 

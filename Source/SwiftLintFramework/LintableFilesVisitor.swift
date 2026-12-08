@@ -116,6 +116,8 @@ struct LintableFilesVisitor {
             return Linter(file: file, configuration: configuration, cache: cache)
         case let .analyze(compilerInvocations):
             let compilerArguments = compilerInvocations.arguments(forFile: file.path)
+            // Cache keys do not distinguish lint vs. analyze mode, so omit the cache here to prevent
+            // a clean `lint` entry from skipping analyzer corrections in `analyze --fix`.
             return Linter(file: file, configuration: configuration, compilerArguments: compilerArguments)
         }
     }

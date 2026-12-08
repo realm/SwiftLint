@@ -42,6 +42,19 @@ struct DirectReturnRule: Rule {
                     }(1)
                 }
                 """,
+            """
+                func f() -> Int {
+                    @Injected(42)
+                    var value
+                    return value
+                }
+                """,
+            """
+                func f() -> Int {
+                    @Clamped(to: 0...10) var value = 42
+                    return value
+                }
+                """,
         ]),
         triggeringExamples: #examples([
             """
@@ -256,7 +269,8 @@ private extension CodeBlockItemListSyntax {
         guard count >= 2, let last = last?.item,
               let returnStmt = last.as(ReturnStmtSyntax.self),
               let identifier = returnStmt.expression?.as(DeclReferenceExprSyntax.self)?.baseName.text,
-              let varDecl = dropLast().last?.item.as(VariableDeclSyntax.self) else {
+              let varDecl = dropLast().last?.item.as(VariableDeclSyntax.self),
+              varDecl.attributes.isEmpty else {
             return nil
         }
         let binding = varDecl.bindings.first {

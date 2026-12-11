@@ -15,215 +15,8 @@ struct UnhandledThrowingTaskRule: Rule {
             https://forums.swift.org/t/task-initializer-with-throwing-closure-swallows-error/56066
             """,
         kind: .lint,
-        nonTriggeringExamples: #examples([
-            """
-            Task<Void, Never> {
-              try await myThrowingFunction()
-            }
-            """,
-            """
-            Task {
-              try? await myThrowingFunction()
-            }
-            """,
-            """
-            Task {
-              try! await myThrowingFunction()
-            }
-            """,
-            """
-            Task<Void, String> {
-              let text = try myThrowingFunction()
-              return text
-            }
-            """,
-            """
-            Task {
-              do {
-                try myThrowingFunction()
-              } catch let e {
-                print(e)
-              }
-            }
-            """,
-            """
-            func someFunction() throws {
-              Task {
-                anotherFunction()
-                do {
-                  try myThrowingFunction()
-                } catch {
-                  print(error)
-                }
-              }
-
-              try something()
-            }
-            """,
-            """
-            let task = Task {
-              try await myThrowingFunction()
-            }
-            """,
-            """
-            var task = Task {
-              try await myThrowingFunction()
-            }
-            """,
-            """
-            try await Task {
-              try await myThrowingFunction()
-            }.value
-            """,
-            """
-            executor.task = Task {
-              try await isolatedOpen(.init(executor.asUnownedSerialExecutor()))
-            }
-            """,
-            """
-            let result = await Task {
-              throw CancellationError()
-            }.result
-            """,
-            """
-            func makeTask() -> Task<String, Error> {
-              return Task {
-                try await someThrowingFunction()
-              }
-            }
-            """,
-            """
-            func makeTask() -> Task<String, Error> {
-              // Implicit return
-              Task {
-                try await someThrowingFunction()
-              }
-            }
-            """,
-            """
-            Task {
-              return Result {
-                  try someThrowingFunc()
-              }
-            }
-            """,
-            """
-            Task {
-              await toOptional(closure: { try await exec() })
-            }
-            """,
-            "Task(operation: { await toOptional(closure: { try await exec() }) })"
-                .asExample(excludeFromDocumentation: true),
-            """
-            Task {
-              let result = try? logPerformance {
-                try throwingFunc()
-              }
-            }
-            """,
-            "Task { do { try throwingFunc() } catch { await toOptional(closure: { try await exec() }) } }"
-                .asExample(excludeFromDocumentation: true),
-            "Task { Task.detached { try await exec() } }".asExample(excludeFromDocumentation: true),
-            "Task { try? save(Result { [value = try throwingFunc()] in value }) }"
-                .asExample(excludeFromDocumentation: true),
-            "Task { try! save(Result { [value = try throwingFunc()] in value }) }"
-                .asExample(excludeFromDocumentation: true),
-        ]),
-        triggeringExamples: #examples([
-            """
-            ↓Task {
-              try await myThrowingFunction()
-            }
-            """,
-            """
-            ↓Task {
-              let text = try myThrowingFunction()
-              return text
-            }
-            """,
-            """
-            ↓Task {
-              do {
-                try myThrowingFunction()
-              }
-            }
-            """,
-            """
-            ↓Task {
-              do {
-                try myThrowingFunction()
-              } catch let e as FooError {
-                print(e)
-              }
-            }
-            """,
-            """
-            ↓Task {
-              do {
-                throw FooError.bar
-              }
-            }
-            """,
-            """
-            ↓Task {
-              throw FooError.bar
-            }
-            """,
-            """
-            ↓Task<_, _> {
-              throw FooError.bar
-            }
-            """,
-            """
-            ↓Task<Void,_> {
-              throw FooError.bar
-            }
-            """,
-            """
-            ↓Task {
-              do {
-                try foo()
-              } catch {
-                try bar()
-              }
-            }
-            """,
-            """
-            ↓Task {
-              do {
-                try foo()
-              } catch {
-                throw BarError()
-              }
-            }
-            """,
-            """
-            func doTask() {
-              ↓Task {
-                try await someThrowingFunction()
-              }
-            }
-            """,
-            """
-            ↓Task {
-              try [1].map { try throwingFunc() }
-            }
-            """,
-            """
-            Task {
-              ↓Task {
-                try await exec()
-              }
-            }
-            """,
-            "↓Task(operation: { try await exec() })".asExample(excludeFromDocumentation: true),
-            "↓Task { let closure = { [value = try throwingFunc()] in value } }"
-                .asExample(excludeFromDocumentation: true),
-            "↓Task(operation: ({ try await exec() }))".asExample(excludeFromDocumentation: true),
-            """
-            ↓Task(operation: { try await exec() } as @Sendable () async throws -> Void)
-            """.asExample(excludeFromDocumentation: true),
-        ])
+        nonTriggeringExamples: UnhandledThrowingTaskRuleExamples.nonTriggeringExamples,
+        triggeringExamples: UnhandledThrowingTaskRuleExamples.triggeringExamples
     )
 }
 
@@ -313,8 +106,15 @@ private extension ExprSyntax {
 
 /// If the `doesThrow` property is true after visiting, then this node throws an error that is "unhandled."
 /// Try statements inside a `do` with a `catch` that handles all errors will not be marked as throwing.
-private final class ThrowsVisitor: SyntaxVisitor {
+private final class ThrowsVisitor: SyntaxAnyVisitor {
     var doesThrow = false
+
+    override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
+        let isLocalDeclaration = node.is(FunctionDeclSyntax.self)
+            || node.is(AccessorBlockSyntax.self)
+            || node.isProtocol((any DeclGroupSyntax).self)
+        return isLocalDeclaration ? .skipChildren : .visitChildren
+    }
 
     override func visit(_ node: DoStmtSyntax) -> SyntaxVisitorContinueKind {
         // No need to continue traversing if we already throw.

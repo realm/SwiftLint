@@ -56,8 +56,9 @@
 * Fix slow cache lookup due to unnecessary copying, resulting in large speed
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
+
 * Fix false positives in `unhandled_throwing_task` for errors thrown inside
-  nested closures.  
+  nested closures and local declarations.  
   [Marve10s](https://github.com/Marve10s)
   [#4987](https://github.com/realm/SwiftLint/issues/4987)
 

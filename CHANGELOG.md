@@ -25,6 +25,11 @@
 
 ### Bug Fixes
 
+* Preserve inline comments when `control_statement` removes parentheses during
+  `swiftlint --fix`.  
+  [theamodhshetty](https://github.com/theamodhshetty)
+  [#6207](https://github.com/realm/SwiftLint/issues/6207)
+
 * Keep the formatting of multiline member chains when correcting
   `legacy_swiftui_aspect_ratio`. The trivia between the base expression and
   `.aspectRatio` is no longer collapsed onto a single line.  
@@ -39,6 +44,24 @@
   docs after a blank line.  
   [Hokila](https://github.com/Hokila)
   [#6897](https://github.com/realm/SwiftLint/issues/6897)
+
+* Fix nested configuration resolution when a relative file path is passed to
+  `swiftlint`.  
+  [Tomotaka Takahashi](https://github.com/tomotakatakahashi)
+
+* Speed up Xcode script input discovery when many files or file lists are
+  supplied.  
+  [ZainnQureshii](https://github.com/ZainnQureshii)
+  [#6031](https://github.com/realm/SwiftLint/issues/6031)
+
+* Fix `excluded` configuration being ignored when file paths matching a non-wildcard
+  exclusion pattern are passed as arguments.  
+  [Tomotaka Takahashi](https://github.com/tomotakatakahashi)
+  [#6795](https://github.com/realm/SwiftLint/issues/6795)
+
+* Fix slow cache lookup due to unnecessary copying, resulting in large speed
+  increases when linting a large number of files.  
+  [ephraimkunz](https://github.com/ephraimkunz)
 
 ## 0.65.1: Fresh Folded Fixtures
 
@@ -78,6 +101,12 @@
   blocks with any whitespace or newlines between the braces.  
   [arimu1](https://github.com/arimu1)
   [#6839](https://github.com/realm/SwiftLint/issues/6839)
+
+* Add `legacy_swiftui_aspect_ratio` rule to prefer `scaledToFit()` and
+  `scaledToFill()` over `aspectRatio(contentMode:)` with a constant
+  content mode.  
+  [DemiDevv](https://github.com/DemiDevv)
+  [#5713](https://github.com/realm/SwiftLint/issues/5713)
 
 ### Bug Fixes
 
@@ -333,12 +362,6 @@
   [Dimitri Dupuis-Latour](https://github.com/DimDL)
   [#6268](https://github.com/realm/SwiftLint/issues/6268)
   
-* Add `legacy_swiftui_aspect_ratio` rule to prefer `scaledToFit()` and
-  `scaledToFill()` over `aspectRatio(contentMode:)` with a constant
-  content mode.  
-  [DemiDevv](https://github.com/DemiDevv)
-  [#5713](https://github.com/realm/SwiftLint/issues/5713)
-
 * Support access level modifiers on imports in `unused_imports` rule.  
   [SimplyDanny](https://github.com/SimplyDanny)
   [#6620](https://github.com/realm/SwiftLint/issues/6620)

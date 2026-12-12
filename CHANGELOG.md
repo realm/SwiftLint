@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Fix `unneeded_escaping` reporting an `@autoclosure` parameter that is passed
+  on with `try` or `await`, as in `inner(try closure())`. The correction
+  removed `@escaping`, which made the code fail to compile.  
+  [mihirruwala](https://github.com/mihirruwala)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

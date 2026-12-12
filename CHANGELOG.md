@@ -57,6 +57,12 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Fix `empty_count` correction of `count` accessed through optional chaining.
+  `x?.count == 0` is now corrected to `x?.isEmpty == true` instead of
+  `x?.isEmpty`, which changed the result to `Bool?`.  
+  [quatrecentdouze](https://github.com/quatrecentdouze)
+  [#7013](https://github.com/realm/SwiftLint/issues/7013)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

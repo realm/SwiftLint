@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Keep imports with distinct attributes when correcting `duplicate_imports`,
+  including imports of different `@_spi` groups.  
+  [pranay0703](https://github.com/pranay0703)
+  [#7011](https://github.com/realm/SwiftLint/issues/7011)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

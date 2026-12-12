@@ -46,7 +46,8 @@ struct DuplicateImportsRule: SwiftSyntaxCorrectableRule {
 private struct Import {
     let position: AbsolutePosition
     let path: [String]
-    let hasAttributes: Bool
+    let attributes: Set<[String]>
+    var hasAttributes: Bool { !attributes.isEmpty }
 }
 
 private final class ImportPathVisitor: SyntaxVisitor {
@@ -60,7 +61,7 @@ private final class ImportPathVisitor: SyntaxVisitor {
             .init(
                 position: node.positionAfterSkippingLeadingTrivia,
                 path: node.path.map(\.name.text),
-                hasAttributes: node.attributes.contains { $0.is(AttributeSyntax.self) }
+                attributes: Set(node.attributes.map { $0.tokens(viewMode: .sourceAccurate).map(\.text) })
             )
         )
     }
@@ -86,14 +87,16 @@ private struct ImportPathUsage: Hashable {
         }
     }
 
-    init(ifConfigRanges: [ByteSourceRange], path: [String]) {
+    init(ifConfigRanges: [ByteSourceRange], import: Import) {
         self.hashableIfConfigRanges = ifConfigRanges.map(HashableByteSourceRange.init)
-        self.path = path
+        self.path = `import`.path
+        self.attributes = `import`.attributes
     }
 
     var ifConfigRanges: [ByteSourceRange] { hashableIfConfigRanges.map(\.value) }
     let hashableIfConfigRanges: [HashableByteSourceRange]
     let path: [String]
+    let attributes: Set<[String]>
 }
 
 private let explicitSystemModules = Set([
@@ -198,27 +201,15 @@ private extension SwiftLintFile {
             let position = `import`.position
             let rangesForPosition = ranges(for: position)
 
-            defer {
-                seen.insert(
-                    ImportPathUsage(ifConfigRanges: rangesForPosition, path: path)
-                )
+            let duplicate = seen.contains { other in
+                guard other.path == path else { return false }
+                guard !`import`.hasAttributes || `import`.attributes == other.attributes else { return false }
+                return rangesForPosition.isEmpty || rangesForPosition.contains(where: other.ifConfigRanges.contains)
             }
-
-            guard seen.map(\.path).contains(path) else {
-                continue
-            }
-
-            let intersects = {
-                let otherRangesForPosition = seen
-                    .filter { $0.path == path }
-                    .flatMap(\.ifConfigRanges)
-
-                return rangesForPosition.contains(where: otherRangesForPosition.contains)
-            }
-
-            if rangesForPosition.isEmpty || intersects() {
+            if duplicate {
                 violationPositions.insert(position)
             }
+            seen.insert(ImportPathUsage(ifConfigRanges: rangesForPosition, import: `import`))
         }
 
         // Partial matches

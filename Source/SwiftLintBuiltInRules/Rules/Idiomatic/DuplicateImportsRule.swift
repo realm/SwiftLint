@@ -192,9 +192,10 @@ private extension SwiftLintFile {
         var violationPositions = Set<AbsolutePosition>()
         var seen = Set<ImportPathUsage>()
 
+        var plainImports = [(position: AbsolutePosition, path: [String], ranges: [ByteSourceRange])]()
+
         // Exact matches
-        let attributedFirst = importPaths.filter(\.hasAttributes) + importPaths.filter { !$0.hasAttributes }
-        for `import` in attributedFirst {
+        for `import` in importPaths {
             let path = `import`.path
             let position = `import`.position
             let rangesForPosition = ranges(for: position)
@@ -205,7 +206,20 @@ private extension SwiftLintFile {
                 )
             }
 
+            if !`import`.hasAttributes {
+                plainImports.append((position, path, rangesForPosition))
+            }
+
             guard seen.map(\.path).contains(path) else {
+                continue
+            }
+
+            if `import`.hasAttributes,
+               let plain = plainImports.first(where: {
+                   $0.path == path && $0.ranges == rangesForPosition && !violationPositions.contains($0.position)
+               }) {
+                // Prefer the attributed import over an earlier plain one in the same `#if` scope.
+                violationPositions.insert(plain.position)
                 continue
             }
 

@@ -96,17 +96,53 @@ private extension ExplicitTypeInterfaceRule {
             }
         }
 
+        override func visitPost(_ node: OptionalBindingConditionSyntax) {
+            // Bindings that only unwrap an existing name, like `if let value` or `guard let self = self`,
+            // are not reported.
+            guard configuration.allowedKinds.contains(.local), let initializer = node.initializer,
+                  !node.rebindsSameName else {
+                return
+            }
+            checkViolation(
+                typeAnnotation: node.typeAnnotation,
+                initializer: initializer,
+                position: node.pattern.positionAfterSkippingLeadingTrivia
+            )
+        }
+
         private func checkViolation(_ node: VariableDeclSyntax) {
             for binding in node.bindings {
-                if configuration.allowRedundancy, let initializer = binding.initializer,
-                   initializer.isTypeConstructor || initializer.isTypeReference {
-                    continue
-                }
-                if binding.typeAnnotation == nil {
-                    violations.append(binding.positionAfterSkippingLeadingTrivia)
-                }
+                checkViolation(
+                    typeAnnotation: binding.typeAnnotation,
+                    initializer: binding.initializer,
+                    position: binding.positionAfterSkippingLeadingTrivia
+                )
             }
         }
+
+        private func checkViolation(
+            typeAnnotation: TypeAnnotationSyntax?,
+            initializer: InitializerClauseSyntax?,
+            position: AbsolutePosition
+        ) {
+            if configuration.allowRedundancy, let initializer,
+               initializer.isTypeConstructor || initializer.isTypeReference {
+                return
+            }
+            if typeAnnotation == nil {
+                violations.append(position)
+            }
+        }
+    }
+}
+
+private extension OptionalBindingConditionSyntax {
+    var rebindsSameName: Bool {
+        guard let name = pattern.as(IdentifierPatternSyntax.self)?.identifier.text,
+              let value = initializer?.value.as(DeclReferenceExprSyntax.self) else {
+            return false
+        }
+        return value.argumentNames == nil && value.baseName.text == name
     }
 }
 

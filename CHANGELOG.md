@@ -19,6 +19,12 @@
 
 ### Bug Fixes
 
+* Report `if let`, `guard let` and `while let` bindings without a type
+  annotation in `explicit_type_interface`. Bindings that only unwrap a name,
+  like `if let value` or `guard let self = self`, are still allowed.  
+  [mihirruwala](https://github.com/mihirruwala)
+  [#6968](https://github.com/realm/SwiftLint/issues/6968)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

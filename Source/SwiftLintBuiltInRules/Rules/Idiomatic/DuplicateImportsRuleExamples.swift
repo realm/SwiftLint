@@ -35,6 +35,16 @@ internal struct DuplicateImportsRuleExamples {
         #endif
         """,
         """
+        #if DEBUG
+            @testable import A
+        #endif
+        import A
+        """,
+        """
+        public import A
+        @testable import A
+        """,
+        """
         import A // module
         import B // module
         """,
@@ -98,6 +108,23 @@ internal struct DuplicateImportsRuleExamples {
 
             """: """
                 @testable import A
+
+                """,
+            """
+            ↓import A
+            // Test helpers
+            @testable import A
+            #if DEBUG
+                @testable import B
+                ↓import B
+            #endif
+
+            """: """
+                // Test helpers
+                @testable import A
+                #if DEBUG
+                    @testable import B
+                #endif
 
                 """,
             """

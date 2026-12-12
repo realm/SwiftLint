@@ -19,7 +19,8 @@
 
 ### Bug Fixes
 
-* Keep imports with distinct attributes when correcting `duplicate_imports`,
+* Remove redundant plain imports in either order when correcting
+  `duplicate_imports`. Keep imports with distinct attributes,
   including imports of different `@_spi` groups.  
   [pranay0703](https://github.com/pranay0703)
   [#7011](https://github.com/realm/SwiftLint/issues/7011)

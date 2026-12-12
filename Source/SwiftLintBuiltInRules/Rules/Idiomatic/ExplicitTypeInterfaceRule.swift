@@ -99,7 +99,8 @@ private extension ExplicitTypeInterfaceRule {
         override func visitPost(_ node: OptionalBindingConditionSyntax) {
             // Bindings that only unwrap an existing name, like `if let value` or `guard let self = self`,
             // are not reported.
-            guard configuration.allowedKinds.contains(.local), let initializer = node.initializer,
+            guard configuration.includeOptionalBindings, configuration.allowedKinds.contains(.local),
+                  let initializer = node.initializer,
                   !node.rebindsSameName else {
                 return
             }

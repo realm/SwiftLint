@@ -67,14 +67,43 @@ struct ExplicitTypeInterfaceRuleTests {
             .with(triggeringExamples: triggeringExamples)
             .with(nonTriggeringExamples: nonTriggeringExamples)
 
+        verifyRule(description, ruleConfiguration: ["include_optional_bindings": true])
+    }
+
+    @Test
+    func optionalBindingsAreIgnoredByDefaultAndWhenLocalVarsAreExcluded() {
+        let nonTriggeringExamples = ExplicitTypeInterfaceRule.description.nonTriggeringExamples + #examples([
+            "func foo(x: Int?) {\n    if let y = x {}\n}",
+            "func foo(x: Int?) {\n    guard let y = x else { return }\n}",
+        ])
+        let triggeringExamples = ExplicitTypeInterfaceRule.description.triggeringExamples
+        let description = ExplicitTypeInterfaceRule.description
+            .with(triggeringExamples: triggeringExamples)
+            .with(nonTriggeringExamples: nonTriggeringExamples)
+
         verifyRule(description)
+        verifyRule(description, ruleConfiguration: ["excluded": ["local"], "include_optional_bindings": true])
+    }
+
+    @Test
+    func optionalBindingsWithRedundancyAllowed() {
+        let nonTriggeringExamples = #examples([
+            "func foo() {\n    if let x = Int(\"1\") {}\n}"
+        ])
+        let triggeringExamples = #examples([
+            "func foo(x: Int?) {\n    if let ↓y = x {}\n}"
+        ])
+        let description = ExplicitTypeInterfaceRule.description
+            .with(triggeringExamples: triggeringExamples)
+            .with(nonTriggeringExamples: nonTriggeringExamples)
+
+        verifyRule(description, ruleConfiguration: ["allow_redundancy": true, "include_optional_bindings": true])
     }
 
     @Test
     func excludeLocalVars() {
         let nonTriggeringExamples = ExplicitTypeInterfaceRule.description.nonTriggeringExamples + #examples([
-            "func foo() {\nlet intVal = 1\n}",
-            "func foo(x: Int?) {\n    guard let y = x else { return }\n}",
+            "func foo() {\nlet intVal = 1\n}"
         ])
         let triggeringExamples = ExplicitTypeInterfaceRule.description.triggeringExamples
         let description = ExplicitTypeInterfaceRule.description
@@ -118,7 +147,6 @@ struct ExplicitTypeInterfaceRuleTests {
             "class Foo {\n  let dict = [String: String]()\n}\n",
             "class Foo {\n  let dict = [String: [String: Array<String>]]()\n}\n",
             "class Foo {\n  let l10n = L10n.Communication.self\n}\n",
-            "func foo() {\n    if let x = Int(\"1\") {}\n}",
         ])
         let triggeringExamples = #examples([
             "class Foo {\n  var ↓myVar = 0\n\n}\n",
@@ -127,7 +155,6 @@ struct ExplicitTypeInterfaceRuleTests {
             "class Foo {\n  class var ↓myClassVar = 0\n}\n",
             "class Foo {\n  let ↓array = [\"foo\", \"bar\"]\n}\n",
             "class Foo {\n  let ↓dict = [\"foo\": \"bar\"]\n}\n",
-            "func foo(x: Int?) {\n    if let ↓y = x {}\n}",
         ])
         let description = ExplicitTypeInterfaceRule.description
             .with(triggeringExamples: triggeringExamples)
@@ -142,7 +169,7 @@ struct ExplicitTypeInterfaceRuleTests {
             """
             func foo() {
                 var bar: String?
-                guard let strongBar: String = bar else {
+                guard let strongBar = bar else {
                     return
                 }
             }
@@ -184,7 +211,7 @@ struct ExplicitTypeInterfaceRuleTests {
                 func bar() {
                     var k: Int = 0
                     _ = { [weak self, weak k] in
-                        guard let strongSelf: Foo = self else { return }
+                        guard let strongSelf = self else { return }
                     }
                 }
             }

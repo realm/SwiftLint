@@ -19,6 +19,12 @@
 
 ### Bug Fixes
 
+* Fix `direct_return` false positives and wrong corrections for local variables
+  declared with a property wrapper, whose value cannot be returned directly.
+  Variables with any attribute are now ignored.  
+  [Martin Strambach](https://github.com/MartinStrambach)
+  [#7002](https://github.com/realm/SwiftLint/issues/7002)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

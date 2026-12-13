@@ -97,6 +97,13 @@ struct DirectReturnRule: Rule {
                     }
                 }
                 """,
+            """
+                func f() -> Int {
+                    @Injected(42) var value
+                    let ↓b = value
+                    return b
+                }
+                """,
         ]),
         corrections: #corrections([
             """
@@ -190,6 +197,18 @@ struct DirectReturnRule: Rule {
                         return true as Bool
                     }
                     """,
+            """
+                func f() -> Int {
+                    @Injected(42) var value
+                    let b = value
+                    return b
+                }
+                """: """
+                    func f() -> Int {
+                        @Injected(42) var value
+                        return value
+                    }
+                    """,
         ])
     )
 }
@@ -270,6 +289,10 @@ private extension CodeBlockItemListSyntax {
               let returnStmt = last.as(ReturnStmtSyntax.self),
               let identifier = returnStmt.expression?.as(DeclReferenceExprSyntax.self)?.baseName.text,
               let varDecl = dropLast().last?.item.as(VariableDeclSyntax.self),
+              // Property wrappers and attached macros change what reading the variable yields, so its
+              // initializer cannot be returned in its place. They are syntactically indistinguishable from
+              // other custom attributes, hence every attributed declaration is skipped. This deliberately
+              // accepts false negatives for harmless built-in attributes like `@available`.
               varDecl.attributes.isEmpty else {
             return nil
         }

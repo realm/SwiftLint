@@ -731,6 +731,11 @@ multiline_parameters_brackets:
   meta:
     opt-in: true
     correctable: false
+multiline_switch_case_patterns:
+  severity: warning
+  meta:
+    opt-in: true
+    correctable: false
 multiple_closures_with_trailing_closure:
   severity: warning
   meta:

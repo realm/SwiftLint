@@ -36,6 +36,10 @@ internal struct IdentifierNameRuleExamples {
         "struct Foo<let count: Int> {}",
         "struct Foo<let maxSize: Int, Element> {}",
         "class Foo<let capacity: Int> {}",
+        "let 日本語 = 0",
+        "func 計算する() {}",
+        "let 변수값 = 0",
+        "let ağaç = 0",
     ])
 
     static let triggeringExamples = #examples([
@@ -50,6 +54,7 @@ internal struct IdentifierNameRuleExamples {
         "let ↓i = 0",
         "var ↓aa = 0",
         "let ↓`my 🤷‍♂️ id` = 0",
+        "let ↓Ağaç = 0",
         "private let ↓_i = 0",
         "func ↓IsOperator(name: String) -> Bool"
             .asExample(configuration: ["validates_start_with_lowercase": "warning"], excludeFromDocumentation: true),

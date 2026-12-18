@@ -221,8 +221,6 @@ Xcode 构建工具插件。
 打开 `Run Build Tool Plug-ins` 并选择 `+` 按钮。
 从列表中选择 `SwiftLintBuildToolPlugin` 并将其添加到项目中。
 
-![](https://raw.githubusercontent.com/realm/SwiftLint/main/assets/select-swiftlint-plugin.png)
-
 对于无人值守的使用场景（例如在 CI 上），可以通过以下方式禁用软件包和宏的验证对话框
 
 * 单独将 `-skipPackagePluginValidation` 和 `-skipMacroValidation` 传递到 `xcodebuild` 或者

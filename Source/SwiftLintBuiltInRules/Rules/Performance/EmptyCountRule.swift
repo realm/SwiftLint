@@ -67,6 +67,8 @@ struct EmptyCountRule: Rule {
                     var isEmpty: Bool { ↓count == 0 }
                 }
                 """.asExample(excludeFromDocumentation: true),
+            "names?.↓count == 0",
+            "user?.names.↓count != 0",
         ]),
         corrections: #corrections([
             "[].↓count == 0":
@@ -101,6 +103,18 @@ struct EmptyCountRule: Rule {
                 "#ExampleMacro { $0.list.isEmpty }",
             "#Rule(param1: \"param1\") { return $0.donations.↓count == 0 }":
                 "#Rule(param1: \"param1\") { return $0.donations.isEmpty }",
+            "names?.↓count == 0":
+                "names?.isEmpty == true",
+            "0 == names?.↓count":
+                "names?.isEmpty == true",
+            "names?.↓count != 0":
+                "names?.isEmpty != true",
+            "if user?.names.↓count == 0 {}":
+                "if user?.names.isEmpty == true {}",
+            "let isEmpty = (value as? [Int])?.↓count == 0":
+                "let isEmpty = (value as? [Int])?.isEmpty == true",
+            "foo(bar?.baz).↓count == 0":
+                "foo(bar?.baz).isEmpty",
         ])
     )
 }
@@ -139,8 +153,13 @@ private extension EmptyCountRule {
                     return super.visit(node)
                 }
                 numberOfCorrections += 1
+                let isNegated = ["!=", "<", ">"].contains(binaryOperator)
                 return
-                    if ["!=", "<", ">"].contains(binaryOperator) {
+                    if count.isOptionalChain {
+                        // `x?.isEmpty` is a `Bool?`, so compare to `true` to keep the result of `x?.count == 0`.
+                        newNode.comparedToTrue(negated: isNegated)
+                            .withTrivia(from: node)
+                    } else if isNegated {
                         newNode.negated
                             .withTrivia(from: node)
                     } else {
@@ -189,6 +208,25 @@ private extension ExprSyntax {
         }
         return nil
     }
+
+    var isOptionalChain: Bool {
+        if `is`(OptionalChainingExprSyntax.self) {
+            return true
+        }
+        let base: ExprSyntax? =
+            if let expr = `as`(MemberAccessExprSyntax.self) {
+                expr.base
+            } else if let expr = `as`(FunctionCallExprSyntax.self) {
+                expr.calledExpression
+            } else if let expr = `as`(SubscriptCallExprSyntax.self) {
+                expr.calledExpression
+            } else if let expr = `as`(ForceUnwrapExprSyntax.self) {
+                expr.expression
+            } else {
+                nil
+            }
+        return base?.isOptionalChain ?? false
+    }
 }
 
 private extension TokenSyntax {
@@ -214,6 +252,16 @@ private extension MacroExpansionExprSyntax {
 private extension ExprSyntaxProtocol {
     var negated: ExprSyntax {
         ExprSyntax(PrefixOperatorExprSyntax(operator: .prefixOperator("!"), expression: self))
+    }
+
+    func comparedToTrue(negated: Bool) -> ExprSyntax {
+        ExprSyntax(InfixOperatorExprSyntax(
+            leftOperand: self,
+            operator: BinaryOperatorExprSyntax(
+                operator: .binaryOperator(negated ? "!=" : "==", leadingTrivia: .space, trailingTrivia: .space)
+            ),
+            rightOperand: BooleanLiteralExprSyntax(booleanLiteral: true)
+        ))
     }
 }
 

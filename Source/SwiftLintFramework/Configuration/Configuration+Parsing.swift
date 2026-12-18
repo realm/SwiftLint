@@ -14,6 +14,7 @@ extension Configuration {
         case warningThreshold = "warning_threshold"
         case onlyRules = "only_rules"
         case indentation = "indentation"
+        case tabWidth = "tab_width"
         case analyzerRules = "analyzer_rules"
         case allowZeroLintableFiles = "allow_zero_lintable_files"
         case strict = "strict"
@@ -103,6 +104,7 @@ extension Configuration {
             includedPaths: defaultStringArray(dict[Key.included.rawValue]).map { $0.url(relativeTo: location) },
             excludedPaths: defaultStringArray(dict[Key.excluded.rawValue]).map { $0.url(relativeTo: location) },
             indentation: Self.getIndentationLogIfInvalid(from: dict),
+            tabWidth: Self.getTabWidthLogIfInvalid(from: dict),
             warningThreshold: dict[Key.warningThreshold.rawValue] as? Int,
             reporter: dict[Key.reporter.rawValue] as? String ?? XcodeReporter.identifier,
             cachePath: cachePath ?? dict[Key.cachePath.rawValue] as? String,
@@ -133,6 +135,17 @@ extension Configuration {
         }
 
         return .default
+    }
+
+    private static func getTabWidthLogIfInvalid(from dict: [String: Any]) -> Int? {
+        guard let rawTabWidth = dict[Key.tabWidth.rawValue] else {
+            return nil
+        }
+        if let tabWidth = rawTabWidth as? Int, tabWidth >= 1 {
+            return tabWidth
+        }
+        Issue.invalidConfiguration(ruleID: Key.tabWidth.rawValue).print()
+        return nil
     }
 
     private static func warnAboutDeprecations(

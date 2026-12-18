@@ -24,38 +24,35 @@ private extension VerticalParameterAlignmentRule {
             violations.append(contentsOf: violations(for: node.signature.parameterClause.parameters))
         }
 
+        private lazy var visualColumnConverter = VisualColumnConverter(
+            locationConverter: locationConverter,
+            tabWidth: CurrentRule.configuration?.tabWidth ?? GlobalConfiguration.defaultTabWidth
+        )
+
         private func violations(for params: FunctionParameterListSyntax) -> [AbsolutePosition] {
             guard params.count > 1 else {
                 return []
             }
 
-            let paramLocations = params.compactMap { param -> (position: AbsolutePosition, line: Int, column: Int)? in
+            let paramLocations = params.map { param -> (position: AbsolutePosition, location: SourceLocation) in
                 let position = param.positionAfterSkippingLeadingTrivia
-                let location = locationConverter.location(for: position)
-                return (position, location.line, graphemeColumn(line: location.line, column: location.column))
+                return (position, locationConverter.location(for: position))
             }
 
             guard let firstParamLoc = paramLocations.first else { return [] }
 
+            lazy var firstParamColumn = visualColumnConverter.column(for: firstParamLoc.location)
             var violations: [AbsolutePosition] = []
-            for (index, paramLoc) in paramLocations.enumerated() where index > 0 && paramLoc.line > firstParamLoc.line {
+            for (index, paramLoc) in paramLocations.enumerated()
+                where index > 0 && paramLoc.location.line > firstParamLoc.location.line {
                 let previousParamLoc = paramLocations[index - 1]
-                if previousParamLoc.line < paramLoc.line, firstParamLoc.column != paramLoc.column {
+                if previousParamLoc.location.line < paramLoc.location.line,
+                   visualColumnConverter.column(for: paramLoc.location) != firstParamColumn {
                     violations.append(paramLoc.position)
                 }
             }
 
             return violations
-        }
-
-        /// Converts a UTF-8 byte column into a column counted in grapheme clusters, so that parameters preceded
-        /// by multi-byte characters (e.g. a non-ASCII function name) are compared by their visible alignment
-        /// rather than by their byte offset.
-        private func graphemeColumn(line: Int, column: Int) -> Int {
-            guard let graphemeClusters = String(locationConverter.sourceLines[line - 1].utf8.prefix(column - 1)) else {
-                return column
-            }
-            return graphemeClusters.count + 1
         }
     }
 }

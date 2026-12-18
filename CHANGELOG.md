@@ -12,6 +12,11 @@
 
 ### Enhancements
 
+* Skip files with a valid cache entry and no violations when correcting with
+  `swiftlint --fix`, avoiding unnecessary parsing like `lint` already does.  
+  [Martinus Galih](https://github.com/martinusgalih)
+  [#6964](https://github.com/realm/SwiftLint/issues/6964)
+
 * Add autocorrection to the `multiline_call_arguments` rule, expanding single-line
   and multi-line calls to one-argument-per-line, including nested calls whose closing
   `)` would otherwise be stranded with the last argument.  

@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Fix `multiline_call_arguments` autocorrection for nested calls and disabled
+  regions, while preserving comments attached to parentheses and correctly
+  re-attaching commas separated from their arguments.
+  [GandaLF2006](https://github.com/GandaLF2006)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

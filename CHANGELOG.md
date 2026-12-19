@@ -17,6 +17,13 @@
   `)` would otherwise be stranded with the last argument.  
   [GandaLF2006](https://github.com/GandaLF2006)
 
+* Add a global `tab_width` configuration option (defaults to 1) that is used by
+  the `vertical_parameter_alignment` and `vertical_parameter_alignment_on_call`
+  rules to compute visual columns, so that tab-indented code is checked
+  correctly.  
+  [MarkusW36](https://github.com/MarkusW36)
+  [#1573](https://github.com/realm/SwiftLint/issues/1573)
+
 ### Bug Fixes
 
 * Preserve inline comments when `control_statement` removes parentheses during

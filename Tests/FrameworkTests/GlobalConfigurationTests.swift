@@ -24,6 +24,12 @@ struct GlobalConfigurationTests {
     }
 
     @Test
+    func bridgeMapsTabWidth() {
+        #expect(Configuration().globalConfiguration.tabWidth == 1)
+        #expect(Configuration(tabWidth: 4).globalConfiguration.tabWidth == 4)
+    }
+
+    @Test
     func configurationIsNilOutsideLinterContext() {
         #expect(CurrentRule.configuration == nil)
     }

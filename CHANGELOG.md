@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Stop `redundant_final` from flagging `final class` members inside a `final class`,
+  resolving the conflict with `non_overridable_class_declaration`.  
+  [Orlando Ascanio](https://github.com/orlandoascanio)
+  [#6936](https://github.com/realm/SwiftLint/issues/6936)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

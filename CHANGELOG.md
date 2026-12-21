@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Stop `private_over_fileprivate` from correcting a `fileprivate` type to
+  `private` when the file has a `fileprivate extension` of that type, which
+  doesn't compile. The violation is still reported.  
+  [nubidubi09](https://github.com/nubidubi09)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

@@ -18,6 +18,8 @@ struct PrivateOverFilePrivateRuleTests {
             "↓fileprivate extension String {}": "private extension String {}",
             "↓fileprivate \n extension String {}": "private \n extension String {}",
             "↓fileprivate extension \n String {}": "private extension \n String {}",
+            "↓fileprivate enum MyEnum {}\n↓fileprivate extension MyEnum {}":
+                "private enum MyEnum {}\nprivate extension MyEnum {}",
         ])
 
         let description = baseDescription.with(nonTriggeringExamples: [])

@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Fix `redundant_sendable` correction misplacing whitespace on generic types
+  whose only conformance is `Sendable`. `struct S<T>: Sendable {}` was
+  corrected to `struct S <T>{}`.  
+  [nubidubi09](https://github.com/nubidubi09)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

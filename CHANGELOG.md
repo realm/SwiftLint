@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Keep explicit initializers in `unneeded_synthesized_initializer` when a
+  stored `var` has a default value and a different explicit type or name than
+  the initializer parameter.  
+  [hvboq](https://github.com/hvboq)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

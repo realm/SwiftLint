@@ -285,6 +285,18 @@ enum UnneededSynthesizedInitializerRuleExamples {
             }
         }
         """,
+        """
+        struct Foo {
+            var foo: Int = 1
+            var bar: Int = 1
+
+            // Ordering of defaulted args is different from properties.
+            init(bar: Int = 1, foo: Int = 1) {
+                self.foo = foo
+                self.bar = bar
+            }
+        }
+        """,
     ])
 
     static let triggering = #examples([

@@ -19,6 +19,12 @@
 
 ### Bug Fixes
 
+* Skip autocorrection in `trailing_closure` when the closure argument has an
+  explicit label, preventing `--fix` from rebinding the closure to a different
+  parameter under Swift 6 forward-scan matching.  
+  [Orlando Ascanio](https://github.com/orlandoascanio)
+  [#7018](https://github.com/realm/SwiftLint/issues/7018)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

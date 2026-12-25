@@ -252,6 +252,51 @@ enum UnneededSynthesizedInitializerRuleExamples {
             init() {}
         }
         """,
+        """
+        struct Foo {
+            var bar: Int? = 1
+
+            // Parameter type differs from stored property type.
+            init(bar: Int = 1) {
+                self.bar = bar
+            }
+        }
+        """,
+        """
+        struct Foo {
+            var bar: Any = 1
+
+            // Parameter type is narrower than stored property type.
+            init(bar: Int = 1) {
+                self.bar = bar
+            }
+        }
+        """,
+        """
+        protocol Makeable {
+            init(bar: Int)
+        }
+
+        struct Foo: Makeable {
+            var bar: Int? = 1
+
+            init(bar: Int = 1) {
+                self.bar = bar
+            }
+        }
+        """,
+        """
+        struct Foo {
+            var foo: Int = 1
+            var bar: Int = 1
+
+            // Ordering of defaulted args is different from properties.
+            init(bar: Int = 1, foo: Int = 1) {
+                self.foo = foo
+                self.bar = bar
+            }
+        }
+        """,
     ])
 
     static let triggering = #examples([
@@ -357,6 +402,15 @@ enum UnneededSynthesizedInitializerRuleExamples {
                     var bar = ""
 
                    ↓init(bar: String = "") {
+                        self.bar = bar
+                    }
+                }
+                """,
+        """
+                struct Foo {
+                    var bar: Int? = 1
+
+                   ↓init(bar: Int? = 1) {
                         self.bar = bar
                     }
                 }

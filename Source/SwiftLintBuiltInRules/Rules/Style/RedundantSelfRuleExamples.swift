@@ -90,6 +90,36 @@ struct RedundantSelfRuleExamples {
             }
             """,
         """
+            enum E {
+                case a(Int)
+                case b(Int, Int)
+            }
+            struct S {
+                var x: E = .a(3), y: Int, z: Int
+                func f(_ work: @escaping () -> Void) { work() }
+                func g(xs: [E]) {
+                    f {
+                        if case let .a(y) = x {
+                            self.y = y
+                        }
+                        if case .b(let y, var z) = x {
+                            self.y = y
+                            self.z = z
+                        }
+                        while case let .a(y) = x {
+                            self.y = y
+                        }
+                        for case let .b(y, z) in xs {
+                            self.y = y
+                            self.z = z
+                        }
+                        guard case let .a(y) = x else { return }
+                        self.y = y
+                    }
+                }
+            }
+            """,
+        """
             class C {
                 var a = 0
                 init(_ a: Int) {
@@ -277,6 +307,22 @@ struct RedundantSelfRuleExamples {
                 func foo() -> String { ↓self.uppercased() }
             }
             """.asExample(configuration: ["only_in_closures": false]),
+        """
+            enum E {
+                case a(Int)
+            }
+            struct S {
+                var x: E = .a(3), y: Int, z: Int
+                func f(_ work: @escaping () -> Void) { work() }
+                func g() {
+                    f {
+                        if case let .a(y) = x {
+                            ↓self.z = y
+                        }
+                    }
+                }
+            }
+            """,
     ])
 
     static let corrections = #corrections([

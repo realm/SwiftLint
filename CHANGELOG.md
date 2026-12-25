@@ -17,6 +17,12 @@
   `)` would otherwise be stranded with the last argument.  
   [GandaLF2006](https://github.com/GandaLF2006)
 
+* Add `ignore_first_metatype_parameter` option to the
+  `function_default_parameter_at_end` rule. When enabled, a metatype parameter
+  with a default value is allowed to come first in the parameter list.  
+  [iaghp](https://github.com/iaghp)
+  [#6881](https://github.com/realm/SwiftLint/issues/6881)
+
 ### Bug Fixes
 
 * Preserve inline comments when `control_statement` removes parentheses during

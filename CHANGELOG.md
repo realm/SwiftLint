@@ -52,6 +52,12 @@
   exclusion pattern are passed as arguments.  
   [Tomotaka Takahashi](https://github.com/tomotakatakahashi)
   [#6795](https://github.com/realm/SwiftLint/issues/6795)
+* Fix `prefer_key_path` to skip closures nested at any depth inside a macro
+  expansion, not only closures that are a direct macro argument. A closure such
+  as the one in `#require(items.first(where: { $0.flag }))` was still being
+  rewritten to a key path, producing code that fails to compile.  
+  [jadhavgaurav](https://github.com/jadhavgaurav)
+  [#6657](https://github.com/realm/SwiftLint/issues/6657)
 
 * Fix slow cache lookup due to unnecessary copying, resulting in large speed
   increases when linting a large number of files.  

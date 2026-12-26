@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Do not report identifiers that start with a letter of a script without case,
+  such as `let 日本 = 0`, as not starting with a lowercase character in
+  `identifier_name`.  
+  [ohalukdemirhan](https://github.com/ohalukdemirhan)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

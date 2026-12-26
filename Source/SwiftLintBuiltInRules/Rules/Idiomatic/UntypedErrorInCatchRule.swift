@@ -89,13 +89,13 @@ struct UntypedErrorInCatchRule: Rule {
 }
 
 private extension CatchItemSyntax {
-    var isIdentifierPattern: Bool {
+    var boundIdentifier: TokenSyntax? {
         guard whereClause == nil else {
-            return false
+            return nil
         }
 
         if let pattern = pattern?.as(ValueBindingPatternSyntax.self) {
-            return pattern.pattern.is(IdentifierPatternSyntax.self)
+            return pattern.pattern.as(IdentifierPatternSyntax.self)?.identifier
         }
 
         if let pattern = pattern?.as(ExpressionPatternSyntax.self),
@@ -103,17 +103,17 @@ private extension CatchItemSyntax {
            let tupleElement = tupleExpr.elements.onlyElement,
            let unresolvedPattern = tupleElement.expression.as(PatternExprSyntax.self),
            let valueBindingPattern = unresolvedPattern.pattern.as(ValueBindingPatternSyntax.self) {
-            return valueBindingPattern.pattern.is(IdentifierPatternSyntax.self)
+            return valueBindingPattern.pattern.as(IdentifierPatternSyntax.self)?.identifier
         }
 
-        return false
+        return nil
     }
 }
 
 private extension UntypedErrorInCatchRule {
     final class Visitor: ViolationsSyntaxVisitor<ConfigurationType> {
         override func visitPost(_ node: CatchClauseSyntax) {
-            guard let item = node.catchItems.onlyElement, item.isIdentifierPattern else {
+            guard node.catchItems.onlyElement?.boundIdentifier != nil else {
                 return
             }
             violations.append(node.catchKeyword.positionAfterSkippingLeadingTrivia)
@@ -122,7 +122,7 @@ private extension UntypedErrorInCatchRule {
 
     final class Rewriter: ViolationsSyntaxRewriter<ConfigurationType> {
         override func visit(_ node: CatchClauseSyntax) -> CatchClauseSyntax {
-            guard let item = node.catchItems.onlyElement, item.isIdentifierPattern else {
+            guard node.catchItems.onlyElement?.boundIdentifier?.text == "error" else {
                 return super.visit(node)
             }
             numberOfCorrections += 1

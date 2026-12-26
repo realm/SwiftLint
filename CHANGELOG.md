@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Fix `multiline_call_arguments` autocorrection in nested calls. Corrections now
+  respect `swiftlint:disable` commands, preserve comments, and keep commas
+  attached to their arguments.  
+  [GandaLF2006](https://github.com/GandaLF2006)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

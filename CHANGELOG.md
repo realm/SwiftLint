@@ -39,6 +39,11 @@
   [Hokila](https://github.com/Hokila)
   [#6897](https://github.com/realm/SwiftLint/issues/6897)
 
+* Serialize analyzer rule collection and validation to prevent overlapping
+  SourceKit requests for the same compiler context.  
+  [Derek Pearson](https://github.com/dpearson2699)
+  [#3020](https://github.com/realm/SwiftLint/issues/3020)
+
 * Fix nested configuration resolution when a relative file path is passed to
   `swiftlint`.  
   [Tomotaka Takahashi](https://github.com/tomotakatakahashi)

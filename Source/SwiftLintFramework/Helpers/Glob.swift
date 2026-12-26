@@ -18,10 +18,18 @@ import WinSDK
 
 struct Glob {
     static func resolveGlob(_ pattern: URL) -> [URL] {
+#if os(Windows)
         let globCharset = CharacterSet(charactersIn: "*?[]")
         guard pattern.path.rangeOfCharacter(from: globCharset) != nil else {
             return [pattern]
         }
+#else
+        // Wildcards in existing directories (e.g. a project stored in `/Users/me/App [Old]`) are not part of the
+        // pattern. If those are the only ones, the path is used as is.
+        guard escapingExistingComponents(of: pattern.path).hasWildcards else {
+            return [pattern]
+        }
+#endif
 
         return expandGlobstar(pattern: pattern)
             .reduce(into: [URL]()) { paths, pattern in
@@ -36,7 +44,7 @@ struct Glob {
                 #else
                 let flags = GLOB_TILDE | GLOB_BRACE | GLOB_MARK
                 #endif
-                if glob(pattern.path, flags, nil, &globResult) == 0 {
+                if glob(escapingExistingComponents(of: pattern.path).pattern, flags, nil, &globResult) == 0 {
                     paths.append(contentsOf: populateFiles(globResult: globResult))
                 }
 #endif
@@ -122,6 +130,9 @@ struct Glob {
     #endif
 
     static func createFilenameMatchers(pattern: String) -> [FilenameMatcher] {
+#if !os(Windows)
+        let pattern = escapingExistingComponents(of: pattern).pattern
+#endif
         if pattern.hasSuffix(".swift") || pattern.hasSuffix("/**") {
             // Suffix is already well defined.
             return [FilenameMatcher(pattern: pattern)]
@@ -184,6 +195,42 @@ struct Glob {
     }
 
 #if !os(Windows)
+    /// Escapes the wildcard characters in the leading components of `path` that exist on disk.
+    ///
+    /// Configured paths are resolved against the directory of the configuration file, so the user's pattern is
+    /// prefixed with the project's path. Wildcard characters in that prefix (e.g. `/Users/me/App [Old]/Sources`) must
+    /// match literally. A component containing wildcards is treated as literal if the path up to and including it
+    /// exists. Everything from the first one that does not exist keeps its meaning as a pattern.
+    ///
+    /// - parameter path: The absolute path pattern.
+    ///
+    /// - returns: The pattern with the existing components escaped and whether the remaining part contains wildcards.
+    private static func escapingExistingComponents(of path: String) -> (pattern: String, hasWildcards: Bool) {
+        let wildcards: Set<Character> = ["*", "?", "["]
+        guard path.contains(where: wildcards.contains) else {
+            return (path, false)
+        }
+        var literalPath = ""
+        var isLiteral = true
+        var hasWildcards = false
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        let escapedComponents = components.enumerated().map { index, component in
+            literalPath += index == 0 ? String(component) : "/\(component)"
+            guard component.contains(where: wildcards.contains) else {
+                return String(component)
+            }
+            isLiteral = isLiteral && FileManager.default.fileExists(atPath: literalPath)
+            guard isLiteral else {
+                hasWildcards = true
+                return String(component)
+            }
+            // A bracket expression with a single character matches that character literally, in `glob(3)` and in
+            // `FilenameMatcher` alike.
+            return component.map { wildcards.contains($0) ? "[\($0)]" : String($0) }.joined()
+        }
+        return (escapedComponents.joined(separator: "/"), hasWildcards)
+    }
+
     private static func populateFiles(globResult: glob_t) -> [URL] {
 #if os(Linux)
         let matchCount = globResult.gl_pathc

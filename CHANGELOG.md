@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Do not correct `self_binding` violations when the binding is referenced by its
+  old name in the body, as renaming it would break the code.  
+  [signingoff-dubey](https://github.com/signingoff-dubey)
+  [#7000](https://github.com/realm/SwiftLint/issues/7000)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

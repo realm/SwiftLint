@@ -46,7 +46,9 @@ struct DuplicateImportsRule: SwiftSyntaxCorrectableRule {
 private struct Import {
     let position: AbsolutePosition
     let path: [String]
-    let hasAttributes: Bool
+    let modifiers: [String]
+    let attributes: Set<[String]>
+    var hasAttributes: Bool { !attributes.isEmpty }
 }
 
 private final class ImportPathVisitor: SyntaxVisitor {
@@ -60,7 +62,8 @@ private final class ImportPathVisitor: SyntaxVisitor {
             .init(
                 position: node.positionAfterSkippingLeadingTrivia,
                 path: node.path.map(\.name.text),
-                hasAttributes: node.attributes.contains { $0.is(AttributeSyntax.self) }
+                modifiers: node.modifiers.map(\.name.text),
+                attributes: Set(node.attributes.map { $0.tokens(viewMode: .sourceAccurate).map(\.text) })
             )
         )
     }
@@ -74,26 +77,6 @@ private final class IfConfigClauseVisitor: SyntaxVisitor {
     override func visitPost(_ node: IfConfigClauseSyntax) {
         ifConfigRanges.append(node.range)
     }
-}
-
-private struct ImportPathUsage: Hashable {
-    struct HashableByteSourceRange: Hashable {
-        let value: ByteSourceRange
-
-        func hash(into hasher: inout Hasher) {
-            hasher.combine(value.lowerBound.utf8Offset)
-            hasher.combine(value.length.utf8Length)
-        }
-    }
-
-    init(ifConfigRanges: [ByteSourceRange], path: [String]) {
-        self.hashableIfConfigRanges = ifConfigRanges.map(HashableByteSourceRange.init)
-        self.path = path
-    }
-
-    var ifConfigRanges: [ByteSourceRange] { hashableIfConfigRanges.map(\.value) }
-    let hashableIfConfigRanges: [HashableByteSourceRange]
-    let path: [String]
 }
 
 private let explicitSystemModules = Set([
@@ -190,33 +173,22 @@ private extension SwiftLintFile {
         }
 
         var violationPositions = Set<AbsolutePosition>()
-        var seen = Set<ImportPathUsage>()
 
         // Exact matches
         for `import` in importPaths {
             let path = `import`.path
             let position = `import`.position
-            let rangesForPosition = ranges(for: position)
-
-            defer {
-                seen.insert(
-                    ImportPathUsage(ifConfigRanges: rangesForPosition, path: path)
-                )
+            let duplicate = importPaths.contains { other in
+                guard other.path == path, other.modifiers == `import`.modifiers else { return false }
+                if other.attributes == `import`.attributes {
+                    guard other.position < position else { return false }
+                } else if `import`.hasAttributes {
+                    return false
+                }
+                // A conditional import only covers imports inside the same clauses.
+                return ifConfigRanges.allSatisfy { !$0.contains(other.position) || $0.contains(position) }
             }
-
-            guard seen.map(\.path).contains(path) else {
-                continue
-            }
-
-            let intersects = {
-                let otherRangesForPosition = seen
-                    .filter { $0.path == path }
-                    .flatMap(\.ifConfigRanges)
-
-                return rangesForPosition.contains(where: otherRangesForPosition.contains)
-            }
-
-            if rangesForPosition.isEmpty || intersects() {
+            if duplicate {
                 violationPositions.insert(position)
             }
         }
@@ -255,21 +227,19 @@ private extension DuplicateImportsRule {
                 .map { ($0, $1.item.positionAfterSkippingLeadingTrivia) }
                 .filter { importPositionsToRemove.contains($1) }
                 .map { (indexInParent: $0, absolutePosition: $1) }
-            if itemsToRemove.isEmpty {
-                return super.visit(node)
-            }
+            // Rewrite nested #if blocks while their source positions still match the original file.
+            var copy = super.visit(node)
             numberOfCorrections += itemsToRemove.count
-            var copy = node
             for indexInParent in itemsToRemove.map(\.indexInParent).reversed() {
                 let currentIndex = copy.index(copy.startIndex, offsetBy: indexInParent)
                 let nextIndex = copy.index(after: currentIndex)
-                // Preserve leading trivia by moving it to the next item
                 if nextIndex < copy.endIndex {
-                    copy[nextIndex].leadingTrivia = copy[currentIndex].leadingTrivia
+                    let nextTrivia = copy[nextIndex].leadingTrivia.drop(while: \.isWhitespace)
+                    copy[nextIndex].leadingTrivia = copy[currentIndex].leadingTrivia + Trivia(pieces: nextTrivia)
                 }
                 copy.remove(at: currentIndex)
             }
-            return super.visit(copy)
+            return copy
         }
     }
 }

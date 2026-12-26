@@ -20,11 +20,29 @@ internal struct DuplicateImportsRuleExamples {
         @testable import B
         """,
         """
+        @testable import A
+        @_spi(Internal) import A
+        """,
+        """
+        @_spi(First) import A
+        @_spi(Second) import A
+        """,
+        """
         #if DEBUG
             @testable import KsApi
         #else
             import KsApi
         #endif
+        """,
+        """
+        #if DEBUG
+            @testable import A
+        #endif
+        import A
+        """,
+        """
+        public import A
+        @testable import A
         """,
         """
         import A // module
@@ -90,6 +108,33 @@ internal struct DuplicateImportsRuleExamples {
 
             """: """
                 @testable import A
+
+                """,
+            """
+            ↓import A
+            // Test helpers
+            @testable import A
+            #if DEBUG
+                @testable import B
+                ↓import B
+            #endif
+
+            """: """
+                // Test helpers
+                @testable import A
+                #if DEBUG
+                    @testable import B
+                #endif
+
+                """,
+            """
+            @_spi(First) import A
+            @_spi(Second) import A
+            ↓@_spi(First) import A
+
+            """: """
+                @_spi(First) import A
+                @_spi(Second) import A
 
                 """,
             """

@@ -3,6 +3,10 @@ import SourceKittenFramework
 
 private let moduleToLog = ProcessInfo.processInfo.environment["SWIFTLINT_LOG_MODULE_USAGE"]
 
+/// System modules that re-export another module. Symbols used through such an import are attributed to the module
+/// declaring them, so the import would otherwise be reported as unused even though removing it breaks the build.
+private let reexportedModules = ["OSLog": ["os"]]
+
 @DisabledWithoutSourceKit
 struct UnusedImportRule: CorrectableRule, AnalyzerRule {
     var configuration = UnusedImportConfiguration()
@@ -114,6 +118,10 @@ private extension SwiftLintFile {
             )
         }
 
+        let allowedTransitiveImports = configuration.allowedTransitiveImports
+            .map { (importedModule: $0.importedModule, modules: $0.transitivelyImportedModules) }
+            + reexportedModules.map { (importedModule: $0.key, modules: $0.value) }
+
         // Find the missing imports, which should be imported, but are not.
         let currentModule = (compilerArguments.firstIndex(of: "-module-name")?.advanced(by: 1))
             .map { compilerArguments[$0] }
@@ -121,9 +129,9 @@ private extension SwiftLintFile {
         var missingImports = usrFragments
             .subtracting(imports + [currentModule].compactMap(\.self))
             .filter { module in
-                let modulesAllowedToImportCurrentModule = configuration.allowedTransitiveImports
+                let modulesAllowedToImportCurrentModule = allowedTransitiveImports
                     .filter { !unusedImports.contains($0.importedModule) }
-                    .filter { $0.transitivelyImportedModules.contains(module) }
+                    .filter { $0.modules.contains(module) }
                     .map(\.importedModule)
 
                 return modulesAllowedToImportCurrentModule.isEmpty ||
@@ -134,8 +142,8 @@ private extension SwiftLintFile {
         var foundUmbrellaModules = Set<String>()
         var foundMissingImports = Set<String>()
         for missingImport in missingImports {
-            let umbrellaModules = configuration.allowedTransitiveImports
-                .filter { $0.transitivelyImportedModules.contains(missingImport) }
+            let umbrellaModules = allowedTransitiveImports
+                .filter { $0.modules.contains(missingImport) }
                 .map(\.importedModule)
             if umbrellaModules.isEmpty {
                 continue

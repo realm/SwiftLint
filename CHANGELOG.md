@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Stop `unused_import` from reporting `import OSLog` as unused when it provides
+  symbols declared in the `os` module, such as `Logger`.  
+  [GRimAce11](https://github.com/GRimAce11)
+  [#6942](https://github.com/realm/SwiftLint/issues/6942)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

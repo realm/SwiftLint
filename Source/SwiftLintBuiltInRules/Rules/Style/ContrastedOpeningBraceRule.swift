@@ -28,7 +28,8 @@ struct ContrastedOpeningBraceRule: Rule {
 private extension ContrastedOpeningBraceRule {
     final class Visitor: CodeBlockVisitor<ConfigurationType> {
         override func collectViolations(for bracedItem: (some BracedSyntax)?) {
-            if let bracedItem, let correction = violationCorrection(bracedItem) {
+            if let bracedItem, !bracedItem.isInSingleLineStringLiteral,
+               let correction = violationCorrection(bracedItem) {
                 violations.append(
                     ReasonedRuleViolation(
                         position: bracedItem.openingPosition,
@@ -66,6 +67,19 @@ private extension ContrastedOpeningBraceRule {
 }
 
 private extension BracedSyntax {
+    /// A line break can't go inside the interpolation of a single-line string literal.
+    var isInSingleLineStringLiteral: Bool {
+        var node = parent
+        while let current = node {
+            if let literal = current.as(StringLiteralExprSyntax.self),
+               literal.openingQuote.tokenKind != .multilineStringQuote {
+                return true
+            }
+            node = current.parent
+        }
+        return false
+    }
+
     var openingPosition: AbsolutePosition {
         leftBrace.positionAfterSkippingLeadingTrivia
     }

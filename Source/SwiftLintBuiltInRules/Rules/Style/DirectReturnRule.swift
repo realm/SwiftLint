@@ -42,6 +42,19 @@ struct DirectReturnRule: Rule {
                     }(1)
                 }
                 """,
+            """
+                func f() -> Int {
+                    @Injected(42)
+                    var value
+                    return value
+                }
+                """,
+            """
+                func f() -> Int {
+                    @Clamped(to: 0...10) var value = 42
+                    return value
+                }
+                """,
         ]),
         triggeringExamples: #examples([
             """
@@ -82,6 +95,13 @@ struct DirectReturnRule: Rule {
                         let ↓b = 2, a = 1
                         return b
                     }
+                }
+                """,
+            """
+                func f() -> Int {
+                    @Injected(42) var value
+                    let ↓b = value
+                    return b
                 }
                 """,
         ]),
@@ -177,6 +197,18 @@ struct DirectReturnRule: Rule {
                         return true as Bool
                     }
                     """,
+            """
+                func f() -> Int {
+                    @Injected(42) var value
+                    let b = value
+                    return b
+                }
+                """: """
+                    func f() -> Int {
+                        @Injected(42) var value
+                        return value
+                    }
+                    """,
         ])
     )
 }
@@ -256,7 +288,12 @@ private extension CodeBlockItemListSyntax {
         guard count >= 2, let last = last?.item,
               let returnStmt = last.as(ReturnStmtSyntax.self),
               let identifier = returnStmt.expression?.as(DeclReferenceExprSyntax.self)?.baseName.text,
-              let varDecl = dropLast().last?.item.as(VariableDeclSyntax.self) else {
+              let varDecl = dropLast().last?.item.as(VariableDeclSyntax.self),
+              // Property wrappers and attached macros change what reading the variable yields, so its
+              // initializer cannot be returned in its place. They are syntactically indistinguishable from
+              // other custom attributes, hence every attributed declaration is skipped. This deliberately
+              // accepts false negatives for harmless built-in attributes like `@available`.
+              varDecl.attributes.isEmpty else {
             return nil
         }
         let binding = varDecl.bindings.first {

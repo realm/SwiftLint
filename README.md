@@ -745,6 +745,9 @@ write_baseline: Baseline.json
 # If true, SwiftLint will check for updates after linting or analyzing.
 check_for_updates: true
 
+# The number of columns a tab advances to when alignment rules compute column positions.
+tab_width: 1
+
 # Configurable rules can be customized. All rules support setting their severity level.
 force_cast: warning # implicitly
 force_try:

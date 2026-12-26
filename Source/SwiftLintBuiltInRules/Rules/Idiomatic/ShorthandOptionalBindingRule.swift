@@ -77,6 +77,11 @@ struct ShorthandOptionalBindingRule: Rule {
                 """: """
                     while j > 0, var i   { i = nil }
                     """,
+            """
+                if ↓let i: Int = i {}
+                """: """
+                    if let i: Int {}
+                    """,
         ]),
         deprecatedAliases: ["if_let_shadowing"]
     )
@@ -97,9 +102,12 @@ private extension ShorthandOptionalBindingRule {
                 return super.visit(node)
             }
             numberOfCorrections += 1
-            let newNode = node
-                .with(\.initializer, nil)
-                .with(\.pattern, node.pattern.with(\.trailingTrivia, node.trailingTrivia))
+            var newNode = node.with(\.initializer, nil)
+            if let typeAnnotation = node.typeAnnotation {
+                newNode = newNode.with(\.typeAnnotation, typeAnnotation.with(\.trailingTrivia, node.trailingTrivia))
+            } else {
+                newNode = newNode.with(\.pattern, node.pattern.with(\.trailingTrivia, node.trailingTrivia))
+            }
             return super.visit(newNode)
         }
     }

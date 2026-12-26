@@ -350,6 +350,7 @@ explicit_type_interface:
   severity: warning
   excluded: []
   allow_redundancy: false
+  include_optional_bindings: false
   meta:
     opt-in: true
     correctable: false

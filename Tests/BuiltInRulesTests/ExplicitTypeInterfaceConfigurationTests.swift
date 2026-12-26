@@ -11,6 +11,7 @@ struct ExplicitTypeInterfaceConfigurationTests {
         let config = ExplicitTypeInterfaceConfiguration()
         #expect(config.severityConfiguration.severity == .warning)
         #expect(config.allowedKinds == Set([.instance, .class, .static, .local]))
+        #expect(!config.includeOptionalBindings)
     }
 
     @Test
@@ -21,11 +22,13 @@ struct ExplicitTypeInterfaceConfigurationTests {
                 "severity": "error",
                 "excluded": ["local"],
                 "allow_redundancy": true,
+                "include_optional_bindings": true,
             ]
         )
         #expect(config.severityConfiguration.severity == .error)
         #expect(config.allowedKinds == Set([.instance, .class, .static]))
         #expect(config.allowRedundancy)
+        #expect(config.includeOptionalBindings)
     }
 
     @Test
@@ -62,7 +65,8 @@ struct ExplicitTypeInterfaceConfigurationTests {
         try config.apply(configuration: ["excluded": ["class", "instance"]])
         #expect(
             RuleConfigurationDescription.from(configuration: config).oneLiner()
-                == "severity: warning; excluded: [class, instance]; allow_redundancy: false"
+                == "severity: warning; excluded: [class, instance]; allow_redundancy: false; "
+                + "include_optional_bindings: false"
         )
     }
 }

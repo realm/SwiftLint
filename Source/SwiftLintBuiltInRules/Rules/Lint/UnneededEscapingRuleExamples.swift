@@ -19,6 +19,21 @@ struct UnneededEscapingRuleExamples {
         }
         """,
         """
+        func outer(closure: @escaping @autoclosure () throws -> String) {
+            inner(closure: try closure())
+        }
+        """,
+        """
+        func outer(closure: @escaping @autoclosure () async -> String) async {
+            await inner(closure: await closure())
+        }
+        """,
+        """
+        func outer(closure: @escaping @autoclosure () async throws -> String) async {
+            await inner(closure: try await closure())
+        }
+        """,
+        """
         func outer(closure: @escaping () -> String) {
             inner(tuple: (closure, 42))
         }
@@ -137,6 +152,12 @@ struct UnneededEscapingRuleExamples {
     ])
 
     static let triggeringExamples = #examples([
+        """
+        func outer(closure: ↓@escaping @autoclosure () throws -> String) throws {
+            let value = try closure()
+            print(value)
+        }
+        """,
         """
         func f(c: ↓@escaping () -> Int) {
             print(c())

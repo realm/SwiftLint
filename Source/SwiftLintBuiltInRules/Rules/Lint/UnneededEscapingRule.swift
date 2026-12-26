@@ -190,7 +190,7 @@ private final class EscapeChecker: SyntaxVisitor {
 
     private func usesTaintedCallee(_ expr: ExprSyntax) -> Bool {
         guard isAutoclosure,
-              let callExpr = expr.as(FunctionCallExprSyntax.self),
+              let callExpr = expr.withoutTryAndAwait.as(FunctionCallExprSyntax.self),
               callExpr.arguments.isEmpty,
               callExpr.trailingClosure == nil,
               callExpr.additionalTrailingClosures.isEmpty else {
@@ -216,6 +216,17 @@ private extension TypeSyntax {
 }
 
 private extension ExprSyntax {
+    /// The expression with any surrounding `try` and `await` keywords removed.
+    var withoutTryAndAwait: ExprSyntax {
+        if let tryExpr = `as`(TryExprSyntax.self) {
+            return tryExpr.expression.withoutTryAndAwait
+        }
+        if let awaitExpr = `as`(AwaitExprSyntax.self) {
+            return awaitExpr.expression.withoutTryAndAwait
+        }
+        return self
+    }
+
     var baseNameToken: TokenSyntax? {
            `as`(DeclReferenceExprSyntax.self)?.baseName
         ?? `as`(MemberAccessExprSyntax.self)?.base?.baseNameToken

@@ -33,6 +33,8 @@ struct MultilineParametersRule: Rule {
 private extension MultilineParametersRule {
     final class Visitor: ViolationsSyntaxVisitor<ConfigurationType> {
         private var lineCache: [Int: Int] = [:]
+        private lazy var disabledRegions = file.regions()
+            .filter { $0.areRulesDisabled(ruleIDs: MultilineParametersRule.description.allIdentifiers) }
 
         override init(configuration: ConfigurationType, file: SwiftLintFile) {
             super.init(configuration: configuration, file: file)
@@ -53,7 +55,8 @@ private extension MultilineParametersRule {
 
         private func violations(
             for signature: FunctionSignatureSyntax,
-            declNode: some SyntaxProtocol
+            declNode: some SyntaxProtocol,
+            includeCorrection: Bool = true
         ) -> [ReasonedRuleViolation] {
             let parameters = Array(signature.parameterClause.parameters)
             guard parameters.count > 1 else { return [] }
@@ -63,12 +66,14 @@ private extension MultilineParametersRule {
             let allOnSameLine = parameterPositions.allSatisfy { line(for: $0) == firstLine }
 
             if allOnSameLine {
-                let correction = correctSingleLine(
-                    parameters: parameters,
-                    parameterClause: signature.parameterClause,
-                    declNode: declNode
-                )
                 if !configuration.allowsSingleLine {
+                    let correction = includeCorrection
+                        ? fullExpansionCorrection(
+                            parameters: parameters,
+                            parameterClause: signature.parameterClause,
+                            declNode: declNode
+                        )
+                        : nil
                     return [
                         ReasonedRuleViolation(
                             position: parameterPositions[1],
@@ -80,6 +85,13 @@ private extension MultilineParametersRule {
 
                 if let max = configuration.maxNumberOfSingleLineParameters,
                    parameterPositions.count > max {
+                    let correction = includeCorrection
+                        ? fullExpansionCorrection(
+                            parameters: parameters,
+                            parameterClause: signature.parameterClause,
+                            declNode: declNode
+                        )
+                        : nil
                     return [
                         ReasonedRuleViolation(
                             position: parameterPositions[max],
@@ -95,21 +107,19 @@ private extension MultilineParametersRule {
             return multilineViolations(
                 parameters: parameters,
                 parameterClause: signature.parameterClause,
-                declNode: declNode
+                declNode: declNode,
+                includeCorrection: includeCorrection
             )
         }
 
         private func multilineViolations(
             parameters: [FunctionParameterSyntax],
             parameterClause: FunctionParameterClauseSyntax,
-            declNode: some SyntaxProtocol
+            declNode: some SyntaxProtocol,
+            includeCorrection: Bool
         ) -> [ReasonedRuleViolation] {
             var result: [ReasonedRuleViolation] = []
-            var correction = correctSingleLine(
-                parameters: parameters,
-                parameterClause: parameterClause,
-                declNode: declNode
-            )
+            var correction: ReasonedRuleViolation.ViolationCorrection?
 
             for index in parameters.indices.dropLast() {
                 let current = parameters[index]
@@ -119,6 +129,13 @@ private extension MultilineParametersRule {
                 let nextLine = line(for: nextPosition)
 
                 if currentLine == nextLine {
+                    if result.isEmpty, includeCorrection {
+                        correction = fullExpansionCorrection(
+                            parameters: parameters,
+                            parameterClause: parameterClause,
+                            declNode: declNode
+                        )
+                    }
                     result.append(
                         ReasonedRuleViolation(
                             position: nextPosition,
@@ -156,17 +173,17 @@ private extension MultilineParametersRule {
             )
         }
 
-        private func correctSingleLine(
+        private func fullExpansionCorrection(
             parameters: [FunctionParameterSyntax],
             parameterClause: FunctionParameterClauseSyntax,
             declNode: some SyntaxProtocol
         ) -> ReasonedRuleViolation.ViolationCorrection? {
             guard
-                let firstParameter = parameters.first,
-                !parameterClause.hasComments
+                parameterClause.leftParen.presence != .missing,
+                parameterClause.rightParen.presence != .missing,
+                !parameterClause.hasComments,
+                !shouldSuppressCorrection(for: declNode)
             else { return nil }
-
-            let rightParen = parameterClause.rightParen
 
             let baseIndent = baseIndent(for: declNode)
             let indent = baseIndent + oneLevel
@@ -177,10 +194,48 @@ private extension MultilineParametersRule {
             }
 
             return ReasonedRuleViolation.ViolationCorrection(
-                start: firstParameter.position,
-                end: rightParen.endPositionBeforeTrailingTrivia,
+                start: parameterClause.leftParen.endPositionBeforeTrailingTrivia,
+                end: parameterClause.rightParen.endPositionBeforeTrailingTrivia,
                 replacement: "\n" + (paramLines + [baseIndent + ")"]).joined(separator: "\n")
             )
+        }
+
+        private func shouldSuppressCorrection(for declNode: some SyntaxProtocol) -> Bool {
+            let declStart = declNode.positionAfterSkippingLeadingTrivia
+            let declEnd = declNode.endPositionBeforeTrailingTrivia
+
+            func isInsideParameterClause(of signature: FunctionSignatureSyntax) -> Bool {
+                let parameterClause = signature.parameterClause
+                return parameterClause.positionAfterSkippingLeadingTrivia <= declStart &&
+                    declEnd <= parameterClause.endPositionBeforeTrailingTrivia
+            }
+
+            var node = Syntax(declNode)
+            while let parent = node.parent {
+                if let function = parent.as(FunctionDeclSyntax.self),
+                   isInsideParameterClause(of: function.signature),
+                   hasCorrectableViolation(for: function.signature, declNode: function) {
+                    return true
+                }
+                if let initializer = parent.as(InitializerDeclSyntax.self),
+                   isInsideParameterClause(of: initializer.signature),
+                   hasCorrectableViolation(for: initializer.signature, declNode: initializer) {
+                    return true
+                }
+                node = parent
+            }
+            return false
+        }
+
+        private func hasCorrectableViolation(
+            for signature: FunctionSignatureSyntax,
+            declNode: some SyntaxProtocol
+        ) -> Bool {
+            guard !signature.parameterClause.hasComments else { return false }
+            return violations(for: signature, declNode: declNode, includeCorrection: false).contains { violation in
+                let location = Location(file: file, position: violation.position)
+                return !disabledRegions.contains { $0.contains(location) }
+            }
         }
 
         private var indentationStyle: IndentationStyle {

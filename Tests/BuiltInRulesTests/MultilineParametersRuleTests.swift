@@ -494,6 +494,254 @@ struct MultilineParametersRuleTests { // swiftlint:disable:this type_body_length
         #expect(file.contents == "func foo<T>(\n    param1: Int,\n    param2: Bool\n) where T: Comparable { }")
     }
 
+    // MARK: - Auto-correction: regression cases
+
+    @Test
+    func correctionNestedFunctionInDefaultClosureUsesSeparatePasses() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let contents = "func outer(callback: () -> Void = { func inner(a: Int, b: Int) {} }, flag: Bool) {}"
+        let file = SwiftLintFile(contents: contents)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func outer(
+                callback: () -> Void = { func inner(a: Int, b: Int) {} },
+                flag: Bool
+            ) {}
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func outer(
+                callback: () -> Void = { func inner(
+                    a: Int,
+                    b: Int
+                ) {} },
+                flag: Bool
+            ) {}
+            """)
+
+        let secondPass = file.contents
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == secondPass)
+    }
+
+    @Test
+    func correctionNestedFunctionInBodyIsNotDeferred() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: """
+            func outer(flag: Bool, count: Int) {
+                func inner(a: Int, b: Int) {}
+            }
+            """)
+
+        #expect(rule.correct(file: file) == 2)
+        #expect(file.contents == """
+            func outer(
+                flag: Bool,
+                count: Int
+            ) {
+                func inner(
+                    a: Int,
+                    b: Int
+                ) {}
+            }
+            """)
+    }
+
+    @Test
+    func correctionRemovesWhitespaceAfterLeftParenthesis() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: "func foo(   param1: Int,   param2: Bool   ) { }")
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == "func foo(\n    param1: Int,\n    param2: Bool\n) { }")
+    }
+
+    @Test
+    func correctionPreservesTrailingComma() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: "func foo(param1: Int, param2: Bool,) { }")
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == "func foo(\n    param1: Int,\n    param2: Bool,\n) { }")
+    }
+
+    @Test
+    func correctionPreservesMultilineDefaultClosureIndentation() throws {
+        let rule = try MultilineParametersRule(configuration: [:])
+        let file = SwiftLintFile(contents: """
+            func foo(param1: Int, callback: () -> Void = {
+                print("callback")
+            }, flag: Bool) { }
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func foo(
+                param1: Int,
+                callback: () -> Void = {
+                    print("callback")
+                },
+                flag: Bool
+            ) { }
+            """)
+    }
+
+    @Test
+    func correctionRespectsDisabledRegions() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: """
+            // swiftlint:disable:next multiline_parameters
+            func disabled(param1: Int, param2: Bool) { }
+            func enabled(param1: Int, param2: Bool) { }
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            // swiftlint:disable:next multiline_parameters
+            func disabled(param1: Int, param2: Bool) { }
+            func enabled(
+                param1: Int,
+                param2: Bool
+            ) { }
+            """)
+    }
+
+    @Test
+    func correctionNestedFunctionInMultilineDefaultClosureUsesSeparatePasses() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: """
+            func outer(a: Int, b: () -> Void = {
+                func inner(x: Int, y: Int) {}
+            }, c: Int) {}
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func outer(
+                a: Int,
+                b: () -> Void = {
+                    func inner(x: Int, y: Int) {}
+                },
+                c: Int
+            ) {}
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func outer(
+                a: Int,
+                b: () -> Void = {
+                    func inner(
+                        x: Int,
+                        y: Int
+                    ) {}
+                },
+                c: Int
+            ) {}
+            """)
+        #expect(rule.correct(file: file) == 0)
+    }
+
+    @Test
+    func correctionNestedInitializerInDefaultClosureUsesSeparatePasses() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: """
+            func outer(flag: Bool, callback: () -> Void = {
+                struct Value {
+                    init(a: Int, b: Int) {}
+                }
+            }) {}
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func outer(
+                flag: Bool,
+                callback: () -> Void = {
+                    struct Value {
+                        init(a: Int, b: Int) {}
+                    }
+                }
+            ) {}
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func outer(
+                flag: Bool,
+                callback: () -> Void = {
+                    struct Value {
+                        init(
+                            a: Int,
+                            b: Int
+                        ) {}
+                    }
+                }
+            ) {}
+            """)
+        #expect(rule.correct(file: file) == 0)
+    }
+
+    @Test
+    func correctionDeeplyNestedDeclarationsUseOnePassPerLevel() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: """
+            func outer(flag: Bool, callback: () -> Void = {
+                func inner(a: Int, b: Int, callback: () -> Void = {
+                    func deepest(x: Int, y: Int) {}
+                }) {}
+            }) {}
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(rule.correct(file: file) == 1)
+        #expect(rule.correct(file: file) == 1)
+        #expect(rule.validate(file: file).isEmpty)
+        let correctedContents = file.contents
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == correctedContents)
+    }
+
+    @Test
+    func correctionDisabledOuterFunctionDoesNotSuppressInnerFunction() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: """
+            // swiftlint:disable:next multiline_parameters
+            func outer(flag: Bool, callback: () -> Void = {
+                func inner(a: Int, b: Int) {}
+            }) {}
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            // swiftlint:disable:next multiline_parameters
+            func outer(flag: Bool, callback: () -> Void = {
+                func inner(
+                    a: Int,
+                    b: Int
+                ) {}
+            }) {}
+            """)
+        #expect(rule.correct(file: file) == 0)
+    }
+
+    @Test
+    func correctionFileLevelDisableSuppressesAllNestedCorrections() throws {
+        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
+        let contents = """
+            // swiftlint:disable multiline_parameters
+            func outer(flag: Bool, callback: () -> Void = {
+                func inner(a: Int, b: Int) {}
+            }) {}
+            """
+        let file = SwiftLintFile(contents: contents)
+
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == contents)
+    }
+
     // MARK: - Helper
 
     private func validate(_ contents: String, config: [String: Any] = [:]) throws -> [StyleViolation] {
@@ -533,5 +781,24 @@ struct MultilineParametersLinterTests {
         let corrections = linter.correct(using: storage)
         #expect(corrections["multiline_parameters"] == 1)
         #expect(file.contents == "func foo(\n  param1: Int,\n  param2: Bool\n) { }")
+    }
+
+    @Test
+    func linterUsesParameterPositionsForLineBasedDisableCommands() throws {
+        let file = SwiftLintFile(contents: """
+            // swiftlint:disable:next multiline_parameters
+            func next(a: Int,
+                      b: Int, c: Int) {}
+            func this(a: Int, // swiftlint:disable:this multiline_parameters
+                      b: Int, c: Int) {}
+            func exact(a: Int,
+                       b: Int, c: Int) {} // swiftlint:disable:this multiline_parameters
+            func single(a: Int, b: Int) {} // swiftlint:disable:this multiline_parameters
+            """)
+        let linter = try makeLinter(file: file, indentation: .default)
+
+        let violations = linter.styleViolations(using: RuleStorage())
+        #expect(violations.count == 2)
+        #expect(violations.compactMap(\.location.line).sorted() == [3, 5])
     }
 }

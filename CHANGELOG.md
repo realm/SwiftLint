@@ -19,7 +19,8 @@
 
 * Add autocorrection to the `multiline_parameters` rule, expanding single-line
   function and initializer declarations to one-parameter-per-line with brackets on
-  separate lines, and splitting multi-line declarations where parameters share a line.  
+  separate lines, and splitting multi-line declarations where parameters share a line.
+  Diagnostics now identify the offending parameters.
   [GandaLF2006](https://github.com/GandaLF2006)
 
 ### Bug Fixes

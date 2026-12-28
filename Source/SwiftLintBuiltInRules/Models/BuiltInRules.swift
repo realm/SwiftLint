@@ -127,6 +127,7 @@ public let builtInRules: [any Rule.Type] = [
     MultilineLiteralBracketsRule.self,
     MultilineParametersBracketsRule.self,
     MultilineParametersRule.self,
+    MultilineSwitchCasePatternsRule.self,
     MultipleClosuresWithTrailingClosureRule.self,
     NSLocalizedStringKeyRule.self,
     NSLocalizedStringRequireBundleRule.self,

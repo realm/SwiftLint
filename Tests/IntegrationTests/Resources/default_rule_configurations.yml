@@ -756,6 +756,7 @@ nimble_operator:
 no_empty_block:
   severity: warning
   disabled_block_types: []
+  exceptions: none
   allow_compact_empty_blocks: false
   meta:
     opt-in: true

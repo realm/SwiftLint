@@ -11,6 +11,7 @@ struct NoEmptyBlockConfigurationTests {
         let config = NoEmptyBlockConfiguration()
         #expect(config.severityConfiguration.severity == .warning)
         #expect(config.enabledBlockTypes == NoEmptyBlockConfiguration.CodeBlockType.all)
+        #expect(config.exceptions == .noExceptions)
         #expect(!config.allowCompactEmptyBlocks)
     }
 
@@ -21,12 +22,22 @@ struct NoEmptyBlockConfigurationTests {
             configuration: [
                 "severity": "error",
                 "disabled_block_types": ["function_bodies"],
-                "allow_compact_empty_blocks": true,
+                "exceptions": "no_op_blocks",
             ]
         )
         #expect(config.severityConfiguration.severity == .error)
         #expect(config.enabledBlockTypes == Set([.initializerBodies, .statementBlocks, .closureBlocks]))
-        #expect(config.allowCompactEmptyBlocks)
+        #expect(config.exceptions == .noOpBlocks)
+    }
+
+    @Test
+    func legacyCompactOption() async throws {
+        let console = try await Issue.captureConsole {
+            var config = NoEmptyBlockConfiguration()
+            try config.apply(configuration: ["allow_compact_empty_blocks": true])
+            #expect(config.allowCompactEmptyBlocks)
+        }
+        #expect(console.contains("Use the option 'exceptions' instead."))
     }
 
     @Test
@@ -57,13 +68,21 @@ struct NoEmptyBlockConfigurationTests {
     }
 
     @Test
+    func invalidException() {
+        var config = NoEmptyBlockConfiguration()
+        #expect(throws: Issue.invalidConfiguration(ruleID: NoEmptyBlockRule.identifier)) {
+            try config.apply(configuration: ["exceptions": "unknown"])
+        }
+    }
+
+    @Test
     func consoleDescription() throws {
         var config = NoEmptyBlockConfiguration()
         try config.apply(configuration: ["disabled_block_types": ["initializer_bodies", "statement_blocks"]])
         #expect(
             RuleConfigurationDescription.from(configuration: config).oneLiner()
                 == "severity: warning; disabled_block_types: [initializer_bodies, statement_blocks]; "
-                + "allow_compact_empty_blocks: false"
+                + "exceptions: none; allow_compact_empty_blocks: false"
         )
     }
 }

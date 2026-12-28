@@ -110,7 +110,14 @@ struct NoEmptyBlockRule: Rule {
             var flag = true {
                 willSet {}
             }
-            """.asExample(configuration: ["allow_compact_empty_blocks": true]),
+            """.asExample(configuration: ["exceptions": "compact_empty_blocks"]),
+            """
+            f {}
+            f { _ in }
+            f { _, _ in }
+            f { (_: String) in }
+            f { () in }
+            """.asExample(configuration: ["exceptions": "no_op_blocks"]),
         ]),
         triggeringExamples: #examples([
             """
@@ -162,7 +169,18 @@ struct NoEmptyBlockRule: Rule {
                 willSet ↓{
                 }
             }
-            """.asExample(configuration: ["allow_compact_empty_blocks": true]),
+            """.asExample(configuration: ["exceptions": "compact_empty_blocks"]),
+            """
+            f ↓{ _ in }
+            """.asExample(configuration: ["exceptions": "compact_empty_blocks"]),
+            """
+            f ↓{ value in }
+            f ↓{ (_: Int, name: String) in }
+            f ↓{ }
+            """.asExample(configuration: ["exceptions": "no_op_blocks"]),
+            """
+            f ↓{}
+            """.asExample(configuration: ["exceptions": "none"]),
         ])
     )
 }
@@ -177,7 +195,8 @@ private extension NoEmptyBlockRule {
 
         override func visitPost(_ node: ClosureExprSyntax) {
             if configuration.enabledBlockTypes.contains(.closureBlocks),
-               node.signature?.inKeyword.trailingTrivia.containsComments != true {
+               node.signature?.inKeyword.trailingTrivia.containsComments != true,
+               !(configuration.exceptions == .noOpBlocks && node.discardsAllParameters) {
                 validate(node: node)
             }
         }
@@ -188,12 +207,29 @@ private extension NoEmptyBlockRule {
                   !node.rightBrace.leadingTrivia.containsComments else {
                 return
             }
+            if configuration.exceptions != .noExceptions,
+               node.leftBrace.endPositionBeforeTrailingTrivia == node.rightBrace.positionAfterSkippingLeadingTrivia {
+                return
+            }
             if configuration.allowCompactEmptyBlocks,
                node.leftBrace.trailingTrivia.isEmpty,
                node.rightBrace.leadingTrivia.isEmpty {
                 return
             }
             violations.append(node.leftBrace.positionAfterSkippingLeadingTrivia)
+        }
+    }
+}
+
+private extension ClosureExprSyntax {
+    var discardsAllParameters: Bool {
+        switch signature?.parameterClause {
+        case let .simpleInput(parameters):
+            parameters.allSatisfy { $0.name.tokenKind == .wildcard }
+        case let .parameterClause(clause):
+            clause.parameters.allSatisfy { ($0.secondName ?? $0.firstName).tokenKind == .wildcard }
+        case nil:
+            false
         }
     }
 }

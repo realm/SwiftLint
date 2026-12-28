@@ -12,6 +12,12 @@
 
 ### Enhancements
 
+* Add `exceptions` to `no_empty_block` for compact blocks and closures with
+  explicitly discarded arguments. The existing `allow_compact_empty_blocks`
+  option still works and is deprecated.  
+  [AeroCrafter](https://github.com/AeroCrafter)
+  [#6884](https://github.com/realm/SwiftLint/issues/6884)
+
 * Add autocorrection to the `multiline_call_arguments` rule, expanding single-line
   and multi-line calls to one-argument-per-line, including nested calls whose closing
   `)` would otherwise be stranded with the last argument.  

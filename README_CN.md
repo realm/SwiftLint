@@ -248,8 +248,9 @@ _注意：这将隐含地信任所有的Xcode软件包插件，并绕过Xcode的
 
 ### Visual Studio Code
 
-如果要在[vscode](https://code.visualstudio.com)上使用 SwiftLint，在应用市场上安装
-[`vscode-swiftlint`](https://marketplace.visualstudio.com/items?itemName=vknabel.vscode-swiftlint)扩展。
+在 [Visual Studio Code](https://code.visualstudio.com) 的集成终端中运行
+`swiftlint lint` 即可检查项目。独立的
+[`vscode-swiftlint`](https://github.com/vknabel/vscode-swiftlint) 扩展已归档，不再维护。
 
 ### fastlane
 

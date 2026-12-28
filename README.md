@@ -413,9 +413,10 @@ If you've installed SwiftLint via CocoaPods the script should look like this:
 
 ### Visual Studio Code
 
-To integrate SwiftLint with [Visual Studio Code](https://code.visualstudio.com), install the
-[`vscode-swiftlint`](https://marketplace.visualstudio.com/items?itemName=vknabel.vscode-swiftlint)
-extension from the marketplace.
+Run `swiftlint lint` from the [Visual Studio Code](https://code.visualstudio.com) integrated
+terminal to check your project. The separate
+[`vscode-swiftlint`](https://github.com/vknabel/vscode-swiftlint) extension is archived
+and no longer maintained.
 
 ### Fastlane
 

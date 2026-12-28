@@ -1,8 +1,12 @@
+// swiftlint:disable file_length
+
 @testable import SwiftLintBuiltInRules
 import SwiftLintCore
 @testable import SwiftLintFramework
 import TestHelpers
 import Testing
+
+// MARK: - Rule behavior and corrections
 
 @Suite(.rulesRegistered)
 struct MultilineCallArgumentsRuleTests {
@@ -88,6 +92,34 @@ struct MultilineCallArgumentsRuleTests {
         let file = SwiftLintFile(contents: contents)
         #expect(rule.correct(file: file) == 0)
         #expect(file.contents == contents)
+    }
+
+    @Test
+    func correctionWithCommentBeforeRightParenDoesNotAutoCorrect() throws {
+        let contents = "foo(a: 1, b: 2\n/* c */)"
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: contents)
+        #expect(!rule.validate(file: file).isEmpty)
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == contents)
+    }
+
+    @Test
+    func correctionWithCommentAfterLeftParenDoesNotAutoCorrect() throws {
+        let contents = "foo(/* c */ a: 1, b: 2)"
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: contents)
+        #expect(!rule.validate(file: file).isEmpty)
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == contents)
+    }
+
+    @Test
+    func correctionWithCommentAfterRightParenStillCorrects() throws {
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: "foo(a: 1, b: 2) /* c */")
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == "foo(\n    a: 1,\n    b: 2\n) /* c */")
     }
 
     @Test
@@ -347,6 +379,8 @@ struct MultilineCallArgumentsRuleTests {
     }
 }
 
+// MARK: - Linter integration
+
 @Suite(.rulesRegistered)
 struct MultilineCallArgumentsLinterTests {
     // MARK: - End-to-end: global indentation through Linter pipeline
@@ -370,5 +404,318 @@ struct MultilineCallArgumentsLinterTests {
         let corrections = linter.correct(using: storage)
         #expect(corrections["multiline_call_arguments"] == 1)
         #expect(file.contents == "foo(\n\ta: 1,\n\tb: 2\n)")
+    }
+}
+
+// MARK: - Correction regressions
+
+@Suite(.rulesRegistered)
+struct MultilineCallArgumentsRegressionTests {
+    @Test
+    func strandedCommasAreReattachedInEveryMultilineCorrectionPath() throws {
+        let cases: [(name: String, contents: String, expected: String)] = [
+            (
+                name: "full expansion",
+                contents: "foo(a: 1\n    , b: 2)",
+                expected: "foo(\n    a: 1,\n    b: 2\n)"
+            ),
+            (
+                name: "generic multiline correction",
+                contents: "foo(\n    a: 1\n    , b: 2,\n    c: 3\n)",
+                expected: "foo(\n    a: 1,\n    b: 2,\n    c: 3\n)"
+            ),
+            (
+                name: "closing parenthesis correction",
+                contents: "foo(\n    a: bar(\n        1\n    )\n    , b: 2\n)",
+                expected: "foo(\n    a: bar(\n        1\n    ),\n    b: 2\n)"
+            ),
+        ]
+        let rule = try MultilineCallArgumentsRule(configuration: [:])
+
+        for testCase in cases {
+            let file = SwiftLintFile(contents: testCase.contents)
+            #expect(rule.correct(file: file) == 1, "\(testCase.name)")
+            #expect(file.contents == testCase.expected, "\(testCase.name)")
+            #expect(rule.correct(file: file) == 0, "\(testCase.name): second pass")
+            #expect(file.contents == testCase.expected, "\(testCase.name): idempotency")
+        }
+    }
+
+    @Test
+    func multipleStrandedCommasAreReattachedInOnePass() throws {
+        let rule = try MultilineCallArgumentsRule(configuration: [:])
+        let file = SwiftLintFile(
+            contents: "foo(\n    a: 1\n    , b: 2\n    , c: 3,\n    d: 4\n)"
+        )
+        let expected = "foo(\n    a: 1,\n    b: 2,\n    c: 3,\n    d: 4\n)"
+
+        #expect(rule.correct(file: file) == 2)
+        #expect(file.contents == expected)
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == expected)
+    }
+
+    @Test
+    func strandedCommaCorrectionUsesConfiguredTabIndentation() throws {
+        let rule = try MultilineCallArgumentsRule(configuration: [:])
+        let file = SwiftLintFile(contents: "foo(\n\ta: 1\n\t, b: 2,\n\tc: 3\n)")
+        let expected = "foo(\n\ta: 1,\n\tb: 2,\n\tc: 3\n)"
+
+        CurrentRule.$configuration.withValue(GlobalConfiguration(indentation: .tabs)) {
+            #expect(rule.correct(file: file) == 1)
+            #expect(rule.correct(file: file) == 0)
+        }
+        #expect(file.contents == expected)
+    }
+
+    @Test
+    func strandedCommaCorrectionHandlesCRLF() throws {
+        let rule = try MultilineCallArgumentsRule(configuration: [:])
+        let file = SwiftLintFile(contents: "foo(\r\n    a: 1\r\n    , b: 2,\r\n    c: 3\r\n)")
+        let expected = "foo(\r\n    a: 1,\n    b: 2,\r\n    c: 3\r\n)"
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == expected)
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == expected)
+    }
+
+    @Test
+    func parenthesisCommentsSuppressCorrectionAcrossMultilinePaths() throws {
+        let cases = [
+            "foo(/* full expansion */ a: 1\n    , b: 2)",
+            "foo( // generic multiline\n    a: 1\n    , b: 2,\n    c: 3\n)",
+            "foo(\n    a: 1\n    , b: 2,\n    c: 3\n    /* before right paren */)",
+            "foo(/* closing paren path */\n    a: bar(\n        1\n    )\n    , b: 2)",
+        ]
+        let rule = try MultilineCallArgumentsRule(configuration: [:])
+
+        for contents in cases {
+            let file = SwiftLintFile(contents: contents)
+            #expect(!rule.validate(file: file).isEmpty, "Violation must remain: \(contents)")
+            #expect(rule.correct(file: file) == 0, "Correction must be skipped: \(contents)")
+            #expect(file.contents == contents)
+        }
+    }
+
+    @Test
+    func outerParenthesisCommentDoesNotBlockIndependentInnerCorrection() throws {
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: "foo(/* c */ bar(1, 2), baz: 3)")
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == "foo(/* c */ bar(\n    1,\n    2\n), baz: 3)")
+    }
+
+    @Test(.parserDiagnosticsEnabled(true))
+    func overlappingNestedCorrectionsPreserveValidSyntaxAcrossPasses() throws {
+        let firstPass = "foo(\n    a: 1,\n    b: bar(x: 1, y: 2)\n)"
+        let finalPass = "foo(\n    a: 1,\n    b: bar(\n        x: 1,\n        y: 2\n    )\n)"
+        let cases = [
+            (name: "closing parenthesis", contents: "foo(\n    a: 1\n    , b: bar(x: 1, y: 2))"),
+            (name: "full expansion", contents: "foo(a: 1\n    , b: bar(x: 1, y: 2))"),
+        ]
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+
+        for testCase in cases {
+            let file = SwiftLintFile(contents: testCase.contents)
+            #expect(file.parserDiagnostics.isEmpty, "\(testCase.name): original syntax")
+
+            for (index, expected) in [firstPass, finalPass].enumerated() {
+                #expect(rule.correct(file: file) == 1, "\(testCase.name): pass \(index + 1)")
+                #expect(file.contents == expected, "\(testCase.name): pass \(index + 1) contents")
+                #expect(file.parserDiagnostics.isEmpty, "\(testCase.name): pass \(index + 1) syntax")
+            }
+
+            #expect(rule.correct(file: file) == 0, "\(testCase.name): idempotency")
+            #expect(file.contents == finalPass, "\(testCase.name): unchanged after final pass")
+            #expect(rule.validate(file: file).isEmpty, "\(testCase.name): no remaining violations")
+            #expect(file.parserDiagnostics.isEmpty, "\(testCase.name): final syntax")
+        }
+    }
+
+    @Test(.parserDiagnosticsEnabled(true))
+    func nonASCIIContentDoesNotAffectNestedCorrectionRanges() throws {
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(
+            contents: "foo(a: \"😀\"\n    , b: bar(x: 1, y: 2))"
+        )
+        let expectedPasses = [
+            "foo(\n    a: \"😀\",\n    b: bar(x: 1, y: 2)\n)",
+            "foo(\n    a: \"😀\",\n    b: bar(\n        x: 1,\n        y: 2\n    )\n)",
+        ]
+
+        #expect(file.parserDiagnostics.isEmpty)
+        for (index, expected) in expectedPasses.enumerated() {
+            #expect(rule.correct(file: file) == 1, "pass \(index + 1)")
+            #expect(file.contents == expected, "pass \(index + 1) contents")
+            #expect(file.parserDiagnostics.isEmpty, "pass \(index + 1) syntax")
+        }
+
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == expectedPasses.last)
+        #expect(rule.validate(file: file).isEmpty)
+    }
+
+    @Test(.parserDiagnosticsEnabled(true))
+    func deeplyNestedOverlappingCorrectionsPreserveValidSyntaxAcrossPasses() throws {
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(
+            contents: "foo(a: 1\n    , b: bar(x: 1, y: baz(p: 1, q: 2)))"
+        )
+        let expectedPasses = [
+            "foo(\n    a: 1,\n    b: bar(x: 1, y: baz(p: 1, q: 2))\n)",
+            "foo(\n    a: 1,\n    b: bar(\n        x: 1,\n        y: baz(p: 1, q: 2)\n    )\n)",
+            """
+            foo(
+                a: 1,
+                b: bar(
+                    x: 1,
+                    y: baz(
+                        p: 1,
+                        q: 2
+                    )
+                )
+            )
+            """,
+        ]
+
+        for (index, expected) in expectedPasses.enumerated() {
+            #expect(rule.correct(file: file) == 1, "pass \(index + 1)")
+            #expect(file.contents == expected, "pass \(index + 1) contents")
+            #expect(file.parserDiagnostics.isEmpty, "pass \(index + 1) syntax")
+        }
+
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == expectedPasses.last)
+        #expect(rule.validate(file: file).isEmpty)
+        #expect(file.parserDiagnostics.isEmpty)
+    }
+
+    @Test
+    func disabledRegionSkipsNestedCorrections() throws {
+        let contents = """
+            // swiftlint:disable multiline_call_arguments
+            foo(a: 1
+                , b: bar(x: 1, y: 2))
+            """
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: contents)
+
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == contents)
+    }
+
+    @Test
+    func disabledOuterViolationDoesNotSuppressEnabledNestedCorrection() throws {
+        let contents = """
+            // swiftlint:disable:next multiline_call_arguments
+            foo(a: 1, b: bar(
+                x: 1, y: 2))
+            """
+        let expected = """
+            // swiftlint:disable:next multiline_call_arguments
+            foo(a: 1, b: bar(
+                x: 1,
+                y: 2
+            ))
+            """
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: contents)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == expected)
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == expected)
+    }
+
+    @Test(.parserDiagnosticsEnabled(true))
+    func disabledOuterViolationOnLongLineDoesNotOverlapNestedCorrection() throws {
+        let longValue = String(repeating: "a", count: 1100)
+        let contents = """
+            // swiftlint:disable:next multiline_call_arguments
+            foo(a: "\(longValue)", b: bar(
+                x: 1, y: 2))
+            """
+        let expected = """
+            // swiftlint:disable:next multiline_call_arguments
+            foo(a: "\(longValue)", b: bar(
+                x: 1,
+                y: 2
+            ))
+            """
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: contents)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == expected)
+        #expect(file.parserDiagnostics.isEmpty)
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == expected)
+        #expect(file.parserDiagnostics.isEmpty)
+    }
+
+    @Test(.parserDiagnosticsEnabled(true))
+    func wrappedNestedCorrectionsPreserveValidSyntaxAcrossPasses() throws {
+        let cases = [
+            (
+                name: "member access",
+                contents: "foo(a: bar(baz(x: 1, y: 2)).qux, b: 3)",
+                firstPass: "foo(\n    a: bar(baz(x: 1, y: 2)).qux,\n    b: 3\n)"
+            ),
+            (
+                name: "optional try",
+                contents: "foo(a: try? bar(baz(x: 1, y: 2)), b: 3)",
+                firstPass: "foo(\n    a: try? bar(baz(x: 1, y: 2)),\n    b: 3\n)"
+            ),
+            (
+                name: "immediately called closure",
+                contents: "foo(a: { bar(baz(x: 1, y: 2)) }(), b: 3)",
+                firstPass: "foo(\n    a: { bar(baz(x: 1, y: 2)) }(),\n    b: 3\n)"
+            ),
+        ]
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+
+        for testCase in cases {
+            let file = SwiftLintFile(contents: testCase.contents)
+            #expect(file.parserDiagnostics.isEmpty, "\(testCase.name): original syntax")
+            #expect(rule.correct(file: file) == 1, "\(testCase.name): first pass")
+            #expect(file.contents == testCase.firstPass, "\(testCase.name): first pass contents")
+            #expect(file.parserDiagnostics.isEmpty, "\(testCase.name): first pass syntax")
+
+            #expect(rule.correct(file: file) == 1, "\(testCase.name): second pass")
+            #expect(file.parserDiagnostics.isEmpty, "\(testCase.name): second pass syntax")
+            #expect(rule.validate(file: file).isEmpty, "\(testCase.name): no remaining violations")
+            #expect(rule.correct(file: file) == 0, "\(testCase.name): idempotency")
+        }
+    }
+
+    @Test(.parserDiagnosticsEnabled(true))
+    func nonOverlappingNestedCorrectionsAreAppliedInOnePass() throws {
+        let contents = """
+            foo(
+                a: bar(x: 1, y: 2),
+                b: 3, c: 4
+            )
+            """
+        let expected = """
+            foo(
+                a: bar(
+                    x: 1,
+                    y: 2
+                ),
+                b: 3,
+                c: 4
+            )
+            """
+        let rule = try MultilineCallArgumentsRule(configuration: ["allows_single_line": false])
+        let file = SwiftLintFile(contents: contents)
+
+        #expect(rule.correct(file: file) == 2)
+        #expect(file.contents == expected)
+        #expect(file.parserDiagnostics.isEmpty)
+        #expect(rule.validate(file: file).isEmpty)
+        #expect(rule.correct(file: file) == 0)
+        #expect(file.contents == expected)
     }
 }

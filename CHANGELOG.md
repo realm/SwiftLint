@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Keep the type annotation attached to the pattern when `shorthand_optional_binding`
+  removes the initializer, instead of leaving a space before the colon.  
+  [signingoff-dubey](https://github.com/signingoff-dubey)
+  [#7001](https://github.com/realm/SwiftLint/issues/7001)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

@@ -19,6 +19,12 @@
 
 ### Bug Fixes
 
+* Fix `test_case_accessibility` corrections that didn't compile. The rule now
+  replaces an existing access-level modifier (including setter ones like
+  `private(set)`) instead of adding `private` next to it, and puts `private`
+  after attributes rather than in front of them.  
+  [mihirruwala](https://github.com/mihirruwala)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

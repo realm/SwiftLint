@@ -145,5 +145,27 @@ internal struct TestCaseAccessibilityRuleExamples {
             private func helperFunction() {}
         }
         """,
+        """
+        class TotoTests: XCTestCase {
+            private(set) ↓var foo: Bar?
+            internal ↓var bar = 1
+            @MainActor ↓var baz = 2
+            static ↓var qux = 3
+            public ↓struct Baz {}
+            ↓public func helper() {}
+            ↓@available(*, deprecated) func oldHelper() {}
+        }
+        """:
+        """
+        class TotoTests: XCTestCase {
+            private var foo: Bar?
+            private var bar = 1
+            @MainActor private var baz = 2
+            private static var qux = 3
+            private struct Baz {}
+            private func helper() {}
+            @available(*, deprecated) private func oldHelper() {}
+        }
+        """,
     ])
 }

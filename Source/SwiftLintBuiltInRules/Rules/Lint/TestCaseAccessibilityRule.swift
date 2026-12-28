@@ -23,17 +23,10 @@ private extension TestCaseAccessibilityRule {
             guard !configuration.testParentClasses.isDisjoint(with: node.inheritedTypes) else {
                 return
             }
-            XCTestClassVisitor(configuration: configuration, file: file)
-                .walk(tree: node.memberBlock, handler: \.violations)
-                .forEach { violation in
-                    let position = violation.position
-                    violations.append(
-                        ReasonedRuleViolation(
-                            position: position,
-                            correction: .init(start: position, end: position, replacement: "private ")
-                        )
-                    )
-                }
+            violations.append(
+                contentsOf: XCTestClassVisitor(configuration: configuration, file: file)
+                    .walk(tree: node.memberBlock, handler: \.violations)
+            )
         }
     }
 
@@ -53,7 +46,11 @@ private extension TestCaseAccessibilityRule {
                     continue
                 }
 
-                violations.append(node.bindingSpecifier.positionAfterSkippingLeadingTrivia)
+                violations.append(
+                    violation(at: node.bindingSpecifier,
+                              modifiers: node.modifiers,
+                              keyword: node.bindingSpecifier)
+                )
                 return
             }
         }
@@ -64,37 +61,68 @@ private extension TestCaseAccessibilityRule {
                 return
             }
 
-            violations.append(node.positionAfterSkippingLeadingTrivia)
+            violations.append(
+                violation(at: node.firstToken(viewMode: .sourceAccurate),
+                          modifiers: node.modifiers,
+                          keyword: node.funcKeyword)
+            )
         }
 
         override func visitPost(_ node: ClassDeclSyntax) {
             if hasViolation(modifiers: node.modifiers, identifierToken: node.name) {
-                violations.append(node.classKeyword.positionAfterSkippingLeadingTrivia)
+                violations.append(
+                    violation(at: node.classKeyword, modifiers: node.modifiers, keyword: node.classKeyword)
+                )
             }
         }
 
         override func visitPost(_ node: EnumDeclSyntax) {
             if hasViolation(modifiers: node.modifiers, identifierToken: node.name) {
-                violations.append(node.enumKeyword.positionAfterSkippingLeadingTrivia)
+                violations.append(
+                    violation(at: node.enumKeyword, modifiers: node.modifiers, keyword: node.enumKeyword)
+                )
             }
         }
 
         override func visitPost(_ node: StructDeclSyntax) {
             if hasViolation(modifiers: node.modifiers, identifierToken: node.name) {
-                violations.append(node.structKeyword.positionAfterSkippingLeadingTrivia)
+                violations.append(
+                    violation(at: node.structKeyword, modifiers: node.modifiers, keyword: node.structKeyword)
+                )
             }
         }
 
         override func visitPost(_ node: ActorDeclSyntax) {
             if hasViolation(modifiers: node.modifiers, identifierToken: node.name) {
-                violations.append(node.actorKeyword.positionAfterSkippingLeadingTrivia)
+                violations.append(
+                    violation(at: node.actorKeyword, modifiers: node.modifiers, keyword: node.actorKeyword)
+                )
             }
         }
 
         override func visitPost(_ node: TypeAliasDeclSyntax) {
             if hasViolation(modifiers: node.modifiers, identifierToken: node.name) {
-                violations.append(node.typealiasKeyword.positionAfterSkippingLeadingTrivia)
+                violations.append(
+                    violation(at: node.typealiasKeyword, modifiers: node.modifiers, keyword: node.typealiasKeyword)
+                )
             }
+        }
+
+        /// Makes the declaration private. Other access-level modifiers, including setter ones like
+        /// `private(set)`, are dropped, and `private` goes after any attributes.
+        private func violation(at token: TokenSyntax?,
+                               modifiers: DeclModifierListSyntax,
+                               keyword: TokenSyntax) -> ReasonedRuleViolation {
+            let keywordPosition = keyword.positionAfterSkippingLeadingTrivia
+            let kept = modifiers.filter { $0.asAccessLevelModifier == nil }.map(\.trimmedDescription)
+            return ReasonedRuleViolation(
+                position: token?.positionAfterSkippingLeadingTrivia ?? keywordPosition,
+                correction: .init(
+                    start: modifiers.first?.positionAfterSkippingLeadingTrivia ?? keywordPosition,
+                    end: keywordPosition,
+                    replacement: (["private"] + kept).joined(separator: " ") + " "
+                )
+            )
         }
 
         private func hasViolation(modifiers: DeclModifierListSyntax, identifierToken: TokenSyntax) -> Bool {

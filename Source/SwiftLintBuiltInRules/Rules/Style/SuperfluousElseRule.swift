@@ -249,6 +249,29 @@ struct SuperfluousElseRule: Rule {
                         }
                     }
                     """,
+            """
+                func f() -> Int {
+                    if i > 0 { return 1 } ↓else { return 2 }
+                }
+                """: """
+                    func f() -> Int {
+                        if i > 0 { return 1 }
+                        return 2
+                    }
+                    """,
+            """
+                func f() -> Bool {
+                    if i < 0 { return true }
+                    ↓else if i > 0 { return false }
+                    ↓else { return i == 0 }
+                }
+                """: """
+                    func f() -> Bool {
+                        if i < 0 { return true }
+                        if i > 0 { return false }
+                        return i == 0
+                    }
+                    """,
         ])
     )
 }
@@ -299,20 +322,22 @@ private extension SuperfluousElseRule {
 
         private func modify(ifExpr: IfExprSyntax) -> (newIfExpr: IfExprSyntax, removedItems: [CodeBlockItemSyntax]) {
             let ifExprWithoutElse = removeElse(from: ifExpr)
+            let newLine = Trivia(pieces: [.newlines(1)] + (ifExpr.leadingTrivia.indentation(isOnNewline: true) ?? []))
             if case let .codeBlock(block) = ifExpr.elseBody {
                 let indenter = CodeIndentingRewriter(style: .unindentSpaces(4))
                 let unindentedBlock = indenter.rewrite(block).cast(CodeBlockSyntax.self)
-                let items = unindentedBlock.statements.with(
+                var items = Array(unindentedBlock.statements.with(
                     \.trailingTrivia,
                     unindentedBlock.rightBrace.leadingTrivia.withTrailingEmptyLineRemoved
-                )
-                return (ifExprWithoutElse, Array(items))
+                ))
+                // In a single-line block like `else { return x }`, the first statement isn't on a new line.
+                if let firstItem = items.first, !firstItem.leadingTrivia.containsNewlines() {
+                    items[0] = firstItem.with(\.leadingTrivia, newLine)
+                }
+                return (ifExprWithoutElse, items)
             }
             if case let .ifExpr(nestedIfExpr) = ifExpr.elseBody {
-                let unindentedIfExpr = nestedIfExpr.with(
-                    \.leadingTrivia,
-                    Trivia(pieces: [.newlines(1)] + (ifExpr.leadingTrivia.indentation(isOnNewline: true) ?? Trivia()))
-                )
+                let unindentedIfExpr = nestedIfExpr.with(\.leadingTrivia, newLine)
                 let item = CodeBlockItemSyntax(
                     item: CodeBlockItemSyntax.Item(ExpressionStmtSyntax(expression: unindentedIfExpr))
                 )

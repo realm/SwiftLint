@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Fix `superfluous_else` correction for single-line `else` blocks such as
+  `else { return x }`, which put the statement on the same line as the
+  preceding closing brace and broke compilation.  
+  [mihirruwala](https://github.com/mihirruwala)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

@@ -3,6 +3,7 @@ import SourceKittenFramework
 import TestHelpers
 import Testing
 
+@testable import SwiftLintCore
 @testable import SwiftLintFramework
 
 // swiftlint:disable file_length
@@ -468,6 +469,30 @@ struct ConfigurationTests { // swiftlint:disable:this type_body_length
     func indentationFallback() throws {
         let configuration = try Configuration(dict: ["indentation": "invalid"])
         #expect(configuration.indentation == .spaces(count: 4))
+    }
+
+    // MARK: - Testing tab width
+
+    @Test
+    func tabWidth() throws {
+        #expect(try Configuration(dict: [:]).tabWidth == nil)
+        #expect(try Configuration(dict: ["tab_width": 4]).tabWidth == 4)
+    }
+
+    @Test(arguments: [0, -1, "4"] as [any Sendable])
+    func tabWidthFallback(_ value: any Sendable) async throws {
+        let console = try await Issue.captureConsole {
+            let configuration = try Configuration(dict: ["tab_width": value])
+            #expect(configuration.tabWidth == nil)
+        }
+        #expect(console == "warning: Invalid configuration for 'tab_width' rule. Falling back to default.")
+    }
+
+    @Test
+    func tabWidthIsInheritedFromParentConfiguration() {
+        let parent = Configuration(tabWidth: 4)
+        #expect(parent.merged(withChild: Configuration()).tabWidth == 4)
+        #expect(parent.merged(withChild: Configuration(tabWidth: 2)).tabWidth == 2)
     }
 
     // MARK: - Testing Rules from config dictionary

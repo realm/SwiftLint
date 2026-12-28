@@ -23,6 +23,9 @@ public struct Configuration {
     /// The style to use when indenting Swift source code.
     public let indentation: IndentationStyle
 
+    /// The number of columns between two tab stops, or `nil` if not configured.
+    public let tabWidth: Int?
+
     /// The threshold for the number of warnings to tolerate before treating the lint as having failed.
     public let warningThreshold: Int?
 
@@ -81,6 +84,7 @@ public struct Configuration {
         includedPaths: [URL],
         excludedPaths: [URL],
         indentation: IndentationStyle,
+        tabWidth: Int?,
         warningThreshold: Int?,
         reporter: String?,
         cachePath: String?,
@@ -96,6 +100,7 @@ public struct Configuration {
         self.includedPaths = includedPaths
         self.excludedPaths = excludedPaths
         self.indentation = indentation
+        self.tabWidth = tabWidth
         self.warningThreshold = warningThreshold
         self.reporter = reporter
         self.cachePath = cachePath
@@ -116,6 +121,7 @@ public struct Configuration {
         includedPaths = configuration.includedPaths
         excludedPaths = configuration.excludedPaths
         indentation = configuration.indentation
+        tabWidth = configuration.tabWidth
         warningThreshold = configuration.warningThreshold
         reporter = configuration.reporter
         basedOnCustomConfigurationFiles = configuration.basedOnCustomConfigurationFiles
@@ -141,6 +147,7 @@ public struct Configuration {
     /// - parameter includedPaths:          Included paths to lint.
     /// - parameter excludedPaths:          Excluded paths to not lint.
     /// - parameter indentation:            The style to use when indenting Swift source code.
+    /// - parameter tabWidth:               The number of columns between two tab stops, or `nil` if not configured.
     /// - parameter warningThreshold:       The threshold for the number of warnings to tolerate before treating the
     ///                                     lint as having failed.
     /// - parameter reporter:               The identifier for the `Reporter` to use to report style violations.
@@ -161,6 +168,7 @@ public struct Configuration {
         includedPaths: [URL] = [],
         excludedPaths: [URL] = [],
         indentation: IndentationStyle = .default,
+        tabWidth: Int? = nil,
         warningThreshold: Int? = nil,
         reporter: String? = nil,
         cachePath: String? = nil,
@@ -192,6 +200,7 @@ public struct Configuration {
             includedPaths: includedPaths,
             excludedPaths: excludedPaths,
             indentation: indentation,
+            tabWidth: tabWidth,
             warningThreshold: warningThreshold,
             reporter: reporter,
             cachePath: cachePath,
@@ -295,6 +304,7 @@ extension Configuration: Hashable {
         hasher.combine(includedPaths)
         hasher.combine(excludedPaths)
         hasher.combine(indentation)
+        hasher.combine(tabWidth)
         hasher.combine(warningThreshold)
         hasher.combine(reporter)
         hasher.combine(allowZeroLintableFiles)
@@ -313,6 +323,7 @@ extension Configuration: Hashable {
         lhs.includedPaths == rhs.includedPaths &&
             lhs.excludedPaths == rhs.excludedPaths &&
             lhs.indentation == rhs.indentation &&
+            lhs.tabWidth == rhs.tabWidth &&
             lhs.warningThreshold == rhs.warningThreshold &&
             lhs.reporter == rhs.reporter &&
             lhs.basedOnCustomConfigurationFiles == rhs.basedOnCustomConfigurationFiles &&

@@ -19,6 +19,10 @@ struct VerticalParameterAlignmentOnCallRule: Rule {
             foo(param1: 1, param2: bar)
             """,
             """
+            résumé(name: "foo",
+                   title: "bar")
+            """,
+            """
             foo(param1: 1, param2: bar
                 param3: false,
                 param4: true)
@@ -133,7 +137,8 @@ private extension VerticalParameterAlignmentOnCallRule {
                 return
             }
 
-            var firstArgumentLocation = locationConverter.location(for: firstArg.positionAfterSkippingLeadingTrivia)
+            var referenceLocation = locationConverter.location(for: firstArg.positionAfterSkippingLeadingTrivia)
+            lazy var referenceColumn = visualColumnConverter.column(for: referenceLocation)
 
             var visitedLines = Set<Int>()
             var previousArgumentWasMultiline = false
@@ -146,19 +151,24 @@ private extension VerticalParameterAlignmentOnCallRule {
 
                     let position = argument.positionAfterSkippingLeadingTrivia
                     let location = locationConverter.location(for: position)
-                    guard location.line > firstArgumentLocation.line else {
+                    guard location.line > referenceLocation.line else {
                         return nil
                     }
 
                     let (firstVisit, _) = visitedLines.insert(location.line)
-                    guard location.column != firstArgumentLocation.column, firstVisit else {
+                    guard firstVisit else {
+                        return nil
+                    }
+                    let column = visualColumnConverter.column(for: location)
+                    guard column != referenceColumn else {
                         return nil
                     }
 
                     // if this is the first element on a new line after a closure with multiple lines,
                     // we reset the reference position
-                    if previousArgumentWasMultiline, firstVisit {
-                        firstArgumentLocation = location
+                    if previousArgumentWasMultiline {
+                        referenceLocation = location
+                        referenceColumn = column
                         return nil
                     }
 
@@ -167,6 +177,11 @@ private extension VerticalParameterAlignmentOnCallRule {
 
             violations.append(contentsOf: violatingPositions)
         }
+
+        private lazy var visualColumnConverter = VisualColumnConverter(
+            locationConverter: locationConverter,
+            tabWidth: CurrentRule.configuration?.tabWidth ?? GlobalConfiguration.defaultTabWidth
+        )
 
         private func isMultiline(argument: LabeledExprListSyntax.Element) -> Bool {
             let expression = argument.expression

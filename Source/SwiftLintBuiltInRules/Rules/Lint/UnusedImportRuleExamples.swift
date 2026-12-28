@@ -54,6 +54,19 @@ struct UnusedImportRuleExamples {
                 ] as [String: any Sendable],
             ],
         ], excludeFromDocumentation: true),
+        """
+        import OSLog
+        let logger = os.Logger(subsystem: "subsystem", category: "category")
+        """.asExample(testOnLinux: false, testOnWindows: false, excludeFromDocumentation: true),
+        """
+        import OSLog
+        let logger = Logger(subsystem: "subsystem", category: "category")
+        """.asExample(
+            configuration: ["require_explicit_imports": true],
+            testOnLinux: false,
+            testOnWindows: false,
+            excludeFromDocumentation: true
+        ),
     ])
 
     static let triggeringExamples = #examples([
@@ -92,6 +105,11 @@ struct UnusedImportRuleExamples {
         ↓private import SwiftShims
         func foo(error: Swift.Error) {}
         """,
+        """
+        ↓import OSLog
+        import os
+        let logger = Logger(subsystem: "subsystem", category: "category")
+        """.asExample(testOnLinux: false, testOnWindows: false, excludeFromDocumentation: true),
     ])
 
     static let corrections = #corrections([

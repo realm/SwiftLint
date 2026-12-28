@@ -319,12 +319,21 @@ package struct LintOrAnalyzeCommand {
         }
     }
 
+    /// Creates the cache used by the `lint` and `fix` modes, mirroring the conditions applied when linting.
+    fileprivate static func makeCache(options: LintOrAnalyzeOptions, configuration: Configuration) -> LinterCache? {
+        if options.ignoreCache || ProcessInfo.processInfo.isLikelyXcodeCloudEnvironment {
+            return nil
+        }
+        return LinterCache(configuration: configuration)
+    }
+
     private static func autocorrect(_ options: LintOrAnalyzeOptions) async throws {
         let storage = RuleStorage()
         let configuration = Configuration(options: options)
+        let cache = makeCache(options: options, configuration: configuration)
         let correctionsBuilder = CorrectionsBuilder()
         let files = try await configuration
-            .visitLintableFiles(options: options, cache: nil, storage: storage) { linter in
+            .visitLintableFiles(options: options, cache: cache, storage: storage) { linter in
                 if options.format {
                     switch configuration.indentation {
                     case .tabs:
@@ -392,11 +401,7 @@ private class LintOrAnalyzeResultBuilder {
         }
         configuration = config
         reporter = reporterFrom(identifier: options.reporter ?? config.reporter)
-        if options.ignoreCache || ProcessInfo.processInfo.isLikelyXcodeCloudEnvironment {
-            cache = nil
-        } else {
-            cache = LinterCache(configuration: config)
-        }
+        cache = LintOrAnalyzeCommand.makeCache(options: options, configuration: config)
         self.options = options
 
         if let outFile = options.output {

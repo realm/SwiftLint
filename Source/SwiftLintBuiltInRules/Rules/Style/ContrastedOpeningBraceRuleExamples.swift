@@ -124,6 +124,9 @@ struct ContrastedOpeningBraceRuleExamples {
                 a
             }
             """,
+        """
+            let s = "\\(a.map { $0 } ?? "")"
+            """,
     ])
 
     static let triggeringExamples = #examples([
@@ -240,6 +243,16 @@ struct ContrastedOpeningBraceRuleExamples {
     ])
 
     static let corrections = #corrections([
+        """
+            func f() -> String {
+                "\\(a.map { $0 } ?? "")"
+            }
+            """: """
+                func f() -> String
+                {
+                    "\\(a.map { $0 } ?? "")"
+                }
+                """,
         """
             struct Rule{}
             """: """

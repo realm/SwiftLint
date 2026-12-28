@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Stop `contrasted_opening_brace` from reporting and moving braces of closures
+  inside a single-line string interpolation. The correction put a line break
+  inside the string literal, which no longer compiled.  
+  [mihirruwala](https://github.com/mihirruwala)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

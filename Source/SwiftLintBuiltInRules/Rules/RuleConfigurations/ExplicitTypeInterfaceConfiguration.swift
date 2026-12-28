@@ -18,6 +18,8 @@ struct ExplicitTypeInterfaceConfiguration: SeverityBasedRuleConfiguration {
     private(set) var excluded = [VariableKind]()
     @ConfigurationElement(key: "allow_redundancy")
     private(set) var allowRedundancy = false
+    @ConfigurationElement(key: "include_optional_bindings")
+    private(set) var includeOptionalBindings = false
 
     var allowedKinds: Set<VariableKind> {
         VariableKind.all.subtracting(excluded)

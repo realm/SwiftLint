@@ -12,6 +12,13 @@
 
 ### Enhancements
 
+* Add an `include_optional_bindings` option to `explicit_type_interface`. When
+  enabled, `if let`, `guard let` and `while let` bindings without a type
+  annotation are reported. Bindings that only unwrap a name, like
+  `if let value` or `guard let self = self`, are still allowed.  
+  [mihirruwala](https://github.com/mihirruwala)
+  [#6968](https://github.com/realm/SwiftLint/issues/6968)
+
 * Add autocorrection to the `multiline_call_arguments` rule, expanding single-line
   and multi-line calls to one-argument-per-line, including nested calls whose closing
   `)` would otherwise be stranded with the last argument.  

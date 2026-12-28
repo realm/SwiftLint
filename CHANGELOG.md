@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Fix `included` and `excluded` paths being ignored when the directory of the
+  configuration file contains `[`, `*` or `?` in its path, e.g. `App [Old]`.
+  These characters are now matched literally in existing directories.  
+  [farisbasha](https://github.com/farisbasha)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

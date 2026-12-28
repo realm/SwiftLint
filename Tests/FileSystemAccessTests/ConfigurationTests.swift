@@ -320,6 +320,38 @@ struct ConfigurationTests { // swiftlint:disable:this type_body_length
         #expect(paths.map(\.lastPathComponent) == ["Included.swift"])
     }
 
+    #if !os(Windows)
+    // Configured paths are prefixed with the directory of the configuration. Wildcard characters in
+    // the names of existing directories must match literally instead of being treated as a pattern.
+    @Test(.temporaryDirectory, arguments: [false, true])
+    func pathsInDirectoryWithWildcardCharacters(excludeByPrefix: Bool) throws {
+        let rootDir = URL.cwd.appending(path: "App [Old]", directoryHint: .isDirectory)
+        let generatedDir = rootDir.appending(path: "Sources/Generated", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: generatedDir, withIntermediateDirectories: true)
+        try Data().write(to: rootDir.appending(path: "Sources/Included.swift"))
+        try Data().write(to: generatedDir.appending(path: "Excluded.swift"))
+
+        let configurations = [
+            Configuration(
+                includedPaths: [rootDir.appending(path: "Sources")],
+                excludedPaths: [rootDir.appending(path: "Sources/Generated")]
+            ),
+            Configuration(excludedPaths: [rootDir.appending(path: "Sources/Generated")]),
+            Configuration(excludedPaths: [rootDir.appending(path: "Sources/Gen*")]),
+            Configuration(includedPaths: [rootDir.appending(path: "Sources/*.swift")]),
+        ]
+
+        for configuration in configurations {
+            let paths = configuration.lintablePaths(
+                inPath: rootDir,
+                forceExclude: false,
+                excludeByPrefix: excludeByPrefix
+            )
+            #expect(paths.map(\.lastPathComponent) == ["Included.swift"])
+        }
+    }
+    #endif
+
     @Test(.workingDirectory(Constants.Dir.exclusionTests))
     func forceExcludesFileNotPresentInExcluded() {
         let configuration = Configuration(

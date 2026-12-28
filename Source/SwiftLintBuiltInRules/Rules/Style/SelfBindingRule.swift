@@ -29,6 +29,7 @@ struct SelfBindingRule: Rule {
             "guard let ↓self = self else { return }".asExample(configuration: ["bind_identifier": "this"]),
             "if let ↓self { return }".asExample(configuration: ["bind_identifier": "this"]),
             "guard let ↓self else { return }".asExample(configuration: ["bind_identifier": "this"]),
+            "if let ↓me = self { print(me.value) }".asExample(excludeFromDocumentation: true),
         ]),
         corrections: #corrections([
             "if let ↓`self` = self { return }":
@@ -45,6 +46,9 @@ struct SelfBindingRule: Rule {
                 "if let this = self { return }".asExample(configuration: ["bind_identifier": "this"]),
             "guard let ↓self else { return }".asExample(configuration: ["bind_identifier": "this"]):
                 "guard let this = self else { return }".asExample(configuration: ["bind_identifier": "this"]),
+            "if let me = self { print(me.value) }": "if let me = self { print(me.value) }",
+            "guard let me = self else { return }; print(me.value)":
+                "guard let me = self else { return }; print(me.value)",
         ])
     )
 }
@@ -82,6 +86,9 @@ private extension SelfBindingRule {
 
             if let initializerIdentifier = node.initializer?.value.as(DeclReferenceExprSyntax.self),
                initializerIdentifier.baseName.text == "self" {
+                guard !isReferenced(identifierPattern.identifier, in: node) else {
+                    return super.visit(node)
+                }
                 numberOfCorrections += 1
                 let newPattern = PatternSyntax(
                     identifierPattern
@@ -117,6 +124,33 @@ private extension SelfBindingRule {
                 return super.visit(newNode)
             }
             return super.visit(node)
+        }
+
+        /// Whether the name bound by `node` is used in the scope where the binding is visible. Renaming the binding
+        /// would leave such references pointing at a name that no longer exists.
+        private func isReferenced(_ name: TokenSyntax, in node: OptionalBindingConditionSyntax) -> Bool {
+            var scopes = [Syntax]()
+            var current = Syntax(node).parent
+            while let ancestor = current {
+                if ancestor.is(IfExprSyntax.self) || ancestor.is(WhileStmtSyntax.self) {
+                    scopes = [ancestor]
+                    break
+                }
+                if ancestor.is(GuardStmtSyntax.self) {
+                    scopes = [ancestor]
+                    if let item = ancestor.parent?.as(CodeBlockItemSyntax.self),
+                       let items = item.parent?.as(CodeBlockItemListSyntax.self) {
+                        scopes += items.drop { $0.id != item.id }.dropFirst().map { Syntax($0) }
+                    }
+                    break
+                }
+                current = ancestor.parent
+            }
+            return scopes.contains { scope in
+                scope.tokens(viewMode: .sourceAccurate).contains { token in
+                    token.text == name.text && !(node.position..<node.endPosition).contains(token.position)
+                }
+            }
         }
     }
 }

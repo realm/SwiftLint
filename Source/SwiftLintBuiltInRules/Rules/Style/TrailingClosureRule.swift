@@ -58,16 +58,20 @@ struct TrailingClosureRule: Rule {
         corrections: #corrections([
             "foo.map(↓{ $0 + 1 })":
                 "foo.map { $0 + 1 }",
-            "foo.reduce(0, combine: ↓{ $0 + 1 })":
-                "foo.reduce(0) { $0 + 1 }",
-            "offsets.sorted(by: ↓{ $0.offset < $1.offset })":
-                "offsets.sorted { $0.offset < $1.offset }",
+            "foo.reduce(0, combine: { $0 + 1 })":
+                "foo.reduce(0, combine: { $0 + 1 })",
+            "offsets.sorted(by: { $0.offset < $1.offset })":
+                "offsets.sorted(by: { $0.offset < $1.offset })",
+            "run(onFinish: { print(\"finished\") })":
+                "run(onFinish: { print(\"finished\") })",
             "foo.something(0, ↓{ $0 + 1 })":
                 "foo.something(0) { $0 + 1 }",
-            "foo.something(param1: { _ in true }, param2: 0, param3: ↓{ _ in false })":
-                "foo.something(param1: { _ in true }, param2: 0) { _ in false }",
-            "f(a: ↓{ g(b: ↓{ 1 }) })":
+            "foo.something(param1: { _ in true }, param2: 0, param3: { _ in false })":
+                "foo.something(param1: { _ in true }, param2: 0, param3: { _ in false })",
+            "f(↓{ g(↓{ 1 }) })":
                 "f { g { 1 }}",
+            "f(a: { g(↓{ 1 }) })":
+                "f(a: { g { 1 }})",
             """
                 for n in list {
                     n.forEach(↓{ print($0) })
@@ -80,7 +84,7 @@ struct TrailingClosureRule: Rule {
             """
                 f(a: 1,
                 b: 2,
-                c: { 3 })
+                { 3 })
                 """: """
                     f(a: 1,
                     b: 2) { 3 }
@@ -100,25 +104,20 @@ struct TrailingClosureRule: Rule {
                     """,
             """
                 f(a: 1, // comment
-                b: 2, /* comment */ c: { 3 })
+                b: 2, /* comment */ { 3 })
                 """: """
                     f(a: 1, // comment
                     b: 2) /* comment */ { 3 }
                     """,
             """
-                f(a: 2, c: /* comment */ { 3 } /* comment */)
+                f(a: 2, /* comment */ { 3 } /* comment */)
                 """: """
                     f(a: 2) /* comment */ { 3 } /* comment */
                     """,
             """
-                f(a: 2, /* comment */ c /* comment */ : /* comment */ { 3 } /* comment */)
+                f(a: 2, /* comment1 */ /* comment2 */ { 3 } /* comment3 */)
                 """: """
-                    f(a: 2) /* comment */ { 3 } /* comment */
-                    """,
-            """
-                f(a: 2, /* comment1 */ c /* comment2 */ : /* comment3 */ { 3 } /* comment4 */)
-                """: """
-                    f(a: 2) /* comment1 */ /* comment2 */ /* comment3 */ { 3 } /* comment4 */
+                    f(a: 2) /* comment1 */ /* comment2 */ { 3 } /* comment3 */
                     """,
             """
                 let dataSource = RxTableViewSectionedReloadDataSource(
@@ -131,6 +130,15 @@ struct TrailingClosureRule: Rule {
                     configureCell: { cell in // swiftlint:disable:this trailing_closure
                         return cell
                     }
+                )
+                """,
+            """
+                foo.map(
+                    { $0 + 1 } // swiftlint:disable:this trailing_closure
+                )
+                """: """
+                foo.map(
+                    { $0 + 1 } // swiftlint:disable:this trailing_closure
                 )
                 """,
         ])
@@ -179,6 +187,7 @@ private extension TrailingClosureRule {
                     return super.visit(converted)
                 }
             } else if let param = node.lastDistinctClosureParameter,
+                      node.arguments.last?.label == nil,
                       !isDisabled(atStartPositionOf: param),
                       let converted = node.convertToTrailingClosure() {
                 numberOfCorrections += 1

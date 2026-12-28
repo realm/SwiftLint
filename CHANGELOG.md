@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Preserve custom error names when running `untyped_error_in_catch` with
+  `--fix`.  
+  [babyakd](https://github.com/babyakd)
+  [#7019](https://github.com/realm/SwiftLint/issues/7019)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

@@ -77,6 +77,7 @@ struct LegacyCGGeometryFunctionsRule: Rule {
             "↓CGRectIntersectsRect(  rect1,rect2 )": "rect1.intersects(rect2)",
             "↓CGRectIntersectsRect(rect1, rect2 )\n↓CGRectGetWidth(rect  )":
                 "rect1.intersects(rect2)\nrect.width",
+            "↓CGRectGetMaxX(frame ?? .zero)": "(frame ?? .zero).maxX",
         ])
     )
 

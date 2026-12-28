@@ -4,6 +4,12 @@ internal struct DuplicateImportsRuleExamples {
     static let nonTriggeringExamples = #examples([
         """
         import A
+        #if DEBUG
+            @testable import A
+        #endif
+        """,
+        """
+        import A
         import B
         import C
         """,
@@ -90,6 +96,34 @@ internal struct DuplicateImportsRuleExamples {
 
             """: """
                 @testable import A
+
+                """,
+            """
+            ↓import A
+            @testable import A
+
+            """: """
+                @testable import A
+
+                """,
+            """
+            @testable import A
+            ↓import A
+
+            """: """
+                @testable import A
+
+                """,
+            """
+            #if DEBUG
+                ↓import A
+                @testable import A
+            #endif
+
+            """: """
+                #if DEBUG
+                    @testable import A
+                #endif
 
                 """,
             """

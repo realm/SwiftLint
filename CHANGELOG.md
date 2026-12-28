@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Fix `unneeded_escaping` false positives when an escaping closure is accessed
+  through a tuple member.  
+  [alvisevivian](https://github.com/alvisevivian)
+  [#7045](https://github.com/realm/SwiftLint/issues/7045)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

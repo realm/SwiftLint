@@ -85,13 +85,22 @@ private extension UnneededEscapingRule {
 }
 
 private final class EscapeChecker: SyntaxVisitor {
-    var taintedVariables = Set<String>()
+    private struct TupleMember: Hashable {
+        let index: Int
+        let label: String?
+    }
+
+    // An empty path denotes the value itself. Nonempty paths identify the tainted
+    // members of a tuple, so reading an unrelated member does not cause an escape.
+    private typealias Taint = Set<[TupleMember]>
+
+    private var taintedVariables: [String: Taint] = [:]
     var doesEscape = false
     var inClosureContext = Stack<Bool>()
     let isAutoclosure: Bool
 
     init(paramName: String, isAutoclosure: Bool) {
-        taintedVariables.insert(paramName)
+        taintedVariables[paramName] = [[]]
         self.isAutoclosure = isAutoclosure
         super.init(viewMode: .sourceAccurate)
     }
@@ -107,34 +116,28 @@ private final class EscapeChecker: SyntaxVisitor {
             guard let initializer = binding.initializer else {
                 continue
             }
-            if let pattern = binding.pattern.as(IdentifierPatternSyntax.self), isTainted(initializer.value) {
-                taintedVariables.insert(pattern.identifier.text)
-            } else if let pattern = binding.pattern.as(TuplePatternSyntax.self) {
-                if let initTuple = initializer.value.as(TupleExprSyntax.self) {
-                    for (element, initExpr) in zip(pattern.elements, initTuple.elements) {
-                        if let pattern = element.pattern.as(IdentifierPatternSyntax.self),
-                           isTainted(initExpr.expression) {
-                            taintedVariables.insert(pattern.identifier.text)
-                        }
-                    }
-                } else if isTainted(initializer.value) {
-                    for element in pattern.elements {
-                        if let pattern = element.pattern.as(IdentifierPatternSyntax.self) {
-                            taintedVariables.insert(pattern.identifier.text)
-                        }
-                    }
-                }
+            let initializerTaint = taint(of: initializer.value)
+            if binding.typeAnnotation != nil, !initializerTaint.isEmpty {
+                // A type annotation requires a conversion to an escaping function value.
+                doesEscape = true
             }
+            mark(binding.pattern, with: initializerTaint)
         }
     }
 
     override func visitPost(_ node: InfixOperatorExprSyntax) {
-        guard node.operator.is(AssignmentExprSyntax.self), isTainted(node.rightOperand) else {
+        guard node.operator.is(AssignmentExprSyntax.self) else {
+            return
+        }
+        let assignedTaint = taint(of: node.rightOperand)
+        guard !assignedTaint.isEmpty else {
             return
         }
         if node.leftOperand.isLocalVariable {
             if let leftName = node.leftOperand.baseNameToken?.text {
-                taintedVariables.insert(leftName)
+                // A member assignment may change the shape of the original taint.
+                let newTaint: Taint = node.leftOperand.is(DeclReferenceExprSyntax.self) ? assignedTaint : [[]]
+                taintedVariables[leftName, default: []].formUnion(newTaint)
             }
         } else {
             doesEscape = true
@@ -171,21 +174,71 @@ private final class EscapeChecker: SyntaxVisitor {
         }
     }
 
-    private func isTainted(_ expr: ExprSyntax) -> Bool {
-        if let declRef = expr.as(DeclReferenceExprSyntax.self) {
-            return taintedVariables.contains(declRef.baseName.text)
+    override func visitPost(_ node: MemberAccessExprSyntax) {
+        checkCollectionElement(ExprSyntax(node))
+    }
+
+    override func visitPost(_ node: TupleExprSyntax) {
+        checkCollectionElement(ExprSyntax(node))
+    }
+
+    private func checkCollectionElement(_ expr: ExprSyntax) {
+        if [.arrayElement, .dictionaryElement].contains(expr.parent?.kind), isTainted(expr) {
+            doesEscape = true
         }
-        if let optChain = expr.as(OptionalChainingExprSyntax.self),
-           let declRef = optChain.expression.as(DeclReferenceExprSyntax.self) {
-            return taintedVariables.contains(declRef.baseName.text)
+    }
+
+    private func mark(_ pattern: PatternSyntax, with taint: Taint) {
+        guard !taint.isEmpty else {
+            return
+        }
+        if let identifier = pattern.as(IdentifierPatternSyntax.self) {
+            taintedVariables[identifier.identifier.text, default: []].formUnion(taint)
+        } else if let tuple = pattern.as(TuplePatternSyntax.self) {
+            for (index, element) in tuple.elements.enumerated() {
+                mark(element.pattern, with: project(taint, member: String(index)))
+            }
+        }
+    }
+
+    private func project(_ taint: Taint, member: String) -> Taint {
+        Set(taint.compactMap { path in
+            guard let first = path.first else {
+                return []
+            }
+            return member == first.label || member == String(first.index) ? Array(path.dropFirst()) : nil
+        })
+    }
+
+    private func isTainted(_ expr: ExprSyntax) -> Bool {
+        !taint(of: expr).isEmpty
+    }
+
+    private func taint(of expr: ExprSyntax) -> Taint {
+        if let declRef = expr.as(DeclReferenceExprSyntax.self) {
+            return taintedVariables[declRef.baseName.text, default: []]
+        }
+        if let optChain = expr.as(OptionalChainingExprSyntax.self) {
+            return taint(of: optChain.expression)
+        }
+        if let memberAccess = expr.as(MemberAccessExprSyntax.self), let base = memberAccess.base {
+            let name = memberAccess.declName.baseName
+            return project(taint(of: base), member: name.identifier?.name ?? name.text)
         }
         if let ternary = expr.as(TernaryExprSyntax.self) {
-            return isTainted(ternary.thenExpression) || isTainted(ternary.elseExpression)
+            return taint(of: ternary.thenExpression).union(taint(of: ternary.elseExpression))
         }
         if let tuple = expr.as(TupleExprSyntax.self) {
-            return tuple.elements.contains { isTainted($0.expression) }
+            if let element = tuple.elements.onlyElement, element.label == nil {
+                return taint(of: element.expression)
+            }
+            return tuple.elements.enumerated().reduce(into: []) { result, element in
+                let label = element.element.label.map { $0.identifier?.name ?? $0.text }
+                let member = TupleMember(index: element.offset, label: label)
+                result.formUnion(taint(of: element.element.expression).map { [member] + $0 })
+            }
         }
-        return false
+        return []
     }
 
     private func usesTaintedCallee(_ expr: ExprSyntax) -> Bool {

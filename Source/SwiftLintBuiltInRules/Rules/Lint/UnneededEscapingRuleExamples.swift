@@ -71,6 +71,55 @@ struct UnneededEscapingRuleExamples {
         }
         """,
         """
+        func forward(initializer: @escaping () -> Int) {
+            let state = (value: Int?.none, initializer: initializer)
+            retain(state.initializer)
+        }
+        """,
+        """
+        func forward(completion: @escaping () -> Void) {
+            let tuple = (42, completion)
+            let copy = tuple
+            retain(copy.1)
+        }
+        """,
+        """
+        func escapedLabel(completion: @escaping () -> Void) {
+            let state = (value: 42, `repeat`: completion)
+            retain(state.repeat)
+        }
+        """,
+        """
+        func returnNested(completion: @escaping () -> Void) -> () -> Void {
+            let state = (value: 42, nested: (completion: completion, count: 0))
+            return state.nested.completion
+        }
+        """,
+        """
+        func storeInArray(completion: @escaping () -> Void) {
+            let state = (value: 42, completion: completion)
+            let callbacks = [state.completion]
+        }
+        """,
+        """
+        func storeInDictionary(completion: @escaping () -> Void) {
+            let state = (value: 42, completion: completion)
+            let callbacks = [0: (state.completion, state.value)]
+        }
+        """,
+        """
+        func typedTuple(completion: @escaping () -> Void) {
+            let state: (value: Int, completion: () -> Void) = (42, completion)
+            state.completion()
+        }
+        """,
+        """
+        func destructureNested(completion: @escaping () -> Void) -> () -> Void {
+            let (_, (callback, _)) = (42, (completion, 0))
+            return callback
+        }
+        """,
+        """
         func reassignLocal(completion: @escaping () -> Void) -> () -> Void {
             var local = { print("initial") }
             local = completion
@@ -185,6 +234,21 @@ struct UnneededEscapingRuleExamples {
         func assignToLocal(completion: ↓@escaping () -> Void) {
             let (local, _) = (completion, 17)
             local()
+        }
+        """,
+        """
+        func callLocally(initializer: ↓@escaping () -> Int) {
+            let state = (value: 42, initializer: initializer)
+            print(state.value)
+            print(state.initializer())
+        }
+        """,
+        """
+        func useOtherElement(completion: ↓@escaping () -> Void) {
+            let tuple = (42, completion)
+            let copy = tuple
+            print(copy.0)
+            copy.1()
         }
         """,
         """

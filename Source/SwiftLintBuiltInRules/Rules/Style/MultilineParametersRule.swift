@@ -22,7 +22,7 @@ struct MultilineParametersRule: Rule {
     static let description = RuleDescription(
         identifier: "multiline_parameters",
         name: "Multiline Parameters",
-        description: "Functions and methods parameters should be either on the same line, or one per line",
+        description: "Function, method, and initializer parameters should be either on the same line or one per line",
         kind: .style,
         nonTriggeringExamples: MultilineParametersRuleExamples.nonTriggeringExamples,
         triggeringExamples: MultilineParametersRuleExamples.triggeringExamples,
@@ -66,42 +66,33 @@ private extension MultilineParametersRule {
             let allOnSameLine = parameterPositions.allSatisfy { line(for: $0) == firstLine }
 
             if allOnSameLine {
+                let position: AbsolutePosition
+                let reason: String
                 if !configuration.allowsSingleLine {
-                    let correction = includeCorrection
-                        ? fullExpansionCorrection(
-                            parameters: parameters,
-                            parameterClause: signature.parameterClause,
-                            declNode: declNode
-                        )
-                        : nil
-                    return [
-                        ReasonedRuleViolation(
-                            position: parameterPositions[1],
-                            reason: Reason.singleLineMultipleParametersNotAllowed,
-                            correction: correction
-                        ),
-                    ]
+                    position = parameterPositions[1]
+                    reason = Reason.singleLineMultipleParametersNotAllowed
+                } else if let max = configuration.maxNumberOfSingleLineParameters,
+                          parameterPositions.count > max {
+                    position = parameterPositions[max]
+                    reason = Reason.tooManyParametersOnSingleLine(max: max)
+                } else {
+                    return []
                 }
 
-                if let max = configuration.maxNumberOfSingleLineParameters,
-                   parameterPositions.count > max {
-                    let correction = includeCorrection
-                        ? fullExpansionCorrection(
-                            parameters: parameters,
-                            parameterClause: signature.parameterClause,
-                            declNode: declNode
-                        )
-                        : nil
-                    return [
-                        ReasonedRuleViolation(
-                            position: parameterPositions[max],
-                            reason: Reason.tooManyParametersOnSingleLine(max: max),
-                            correction: correction
-                        ),
-                    ]
-                }
-
-                return []
+                let correction = includeCorrection
+                    ? fullExpansionCorrection(
+                        parameters: parameters,
+                        parameterClause: signature.parameterClause,
+                        declNode: declNode
+                    )
+                    : nil
+                return [
+                    ReasonedRuleViolation(
+                        position: position,
+                        reason: reason,
+                        correction: correction
+                    ),
+                ]
             }
 
             return multilineViolations(
@@ -155,7 +146,11 @@ private extension MultilineParametersRule {
                 .replacingOccurrences(of: "\r", with: "\n")
         }
 
-        private func commaSeparatedText(parameter: FunctionParameterSyntax, forceComma: Bool) -> String {
+        private func commaSeparatedText(
+            parameter: FunctionParameterSyntax,
+            forceComma: Bool,
+            targetIndent: String
+        ) -> String {
             var text = normalizedText(parameter: parameter)
             let hasSourceComma = parameter.trailingComma.map { $0.presence != .missing } ?? false
             if hasSourceComma {
@@ -166,11 +161,38 @@ private extension MultilineParametersRule {
             if forceComma || hasSourceComma {
                 text += ","
             }
-            return text.indent(
-                by: oneLevel,
-                skipFirst: true,
-                skipEmptyLines: false
+            return reindent(
+                text,
+                from: rawIndent(for: parameter),
+                to: targetIndent
             )
+        }
+
+        private func reindent(_ text: String, from sourceIndent: String, to targetIndent: String) -> String {
+            guard sourceIndent != targetIndent else { return text }
+            var lines = text.components(separatedBy: "\n")
+            guard lines.count > 1 else { return text }
+
+            let addition: String
+            let removal: String
+            if targetIndent.hasPrefix(sourceIndent) {
+                addition = String(targetIndent.dropFirst(sourceIndent.count))
+                removal = ""
+            } else if sourceIndent.hasPrefix(targetIndent) {
+                addition = ""
+                removal = String(sourceIndent.dropFirst(targetIndent.count))
+            } else {
+                addition = targetIndent
+                removal = sourceIndent
+            }
+
+            for index in lines.indices.dropFirst() {
+                if lines[index].hasPrefix(removal) {
+                    lines[index].removeFirst(removal.count)
+                }
+                lines[index] = addition + lines[index]
+            }
+            return lines.joined(separator: "\n")
         }
 
         private func fullExpansionCorrection(
@@ -189,7 +211,11 @@ private extension MultilineParametersRule {
             let indent = baseIndent + oneLevel
 
             let paramLines = parameters.enumerated().map { index, param -> String in
-                let paramText = commaSeparatedText(parameter: param, forceComma: index < parameters.count - 1)
+                let paramText = commaSeparatedText(
+                    parameter: param,
+                    forceComma: index < parameters.count - 1,
+                    targetIndent: indent
+                )
                 return indent + paramText
             }
 
@@ -231,7 +257,11 @@ private extension MultilineParametersRule {
             for signature: FunctionSignatureSyntax,
             declNode: some SyntaxProtocol
         ) -> Bool {
-            guard !signature.parameterClause.hasComments else { return false }
+            guard
+                signature.parameterClause.leftParen.presence != .missing,
+                signature.parameterClause.rightParen.presence != .missing,
+                !signature.parameterClause.hasComments
+            else { return false }
             return violations(for: signature, declNode: declNode, includeCorrection: false).contains { violation in
                 let location = Location(file: file, position: violation.position)
                 return !disabledRegions.contains { $0.contains(location) }
@@ -246,10 +276,14 @@ private extension MultilineParametersRule {
             indentationStyle.indentationString
         }
 
-        private func baseIndent(for node: some SyntaxProtocol) -> String {
+        private func rawIndent(for node: some SyntaxProtocol) -> String {
             let lineNumber = line(for: node.positionAfterSkippingLeadingTrivia)
             guard lineNumber > 0, lineNumber <= file.lines.count else { return "" }
-            let rawIndent = String(file.lines[lineNumber - 1].content.prefix(while: { $0.isWhitespace && $0 != "\r" }))
+            return String(file.lines[lineNumber - 1].content.prefix { $0.isWhitespace && $0 != "\r" })
+        }
+
+        private func baseIndent(for node: some SyntaxProtocol) -> String {
+            let rawIndent = rawIndent(for: node)
             let style = indentationStyle
             return style.indentation(for: style.levelCount(in: rawIndent))
         }

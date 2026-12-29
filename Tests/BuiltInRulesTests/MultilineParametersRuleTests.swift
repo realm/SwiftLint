@@ -589,6 +589,82 @@ struct MultilineParametersRuleTests { // swiftlint:disable:this type_body_length
     }
 
     @Test
+    func correctionMultilineSignaturePreservesDefaultClosureContinuationIndentation() throws {
+        let rule = try MultilineParametersRule(configuration: [:])
+        let file = SwiftLintFile(contents: """
+            func foo(
+                param1: Int,
+                callback: () -> Void = {
+                    print("callback")
+                },
+                flag: Bool, other: Int
+            ) { }
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func foo(
+                param1: Int,
+                callback: () -> Void = {
+                    print("callback")
+                },
+                flag: Bool,
+                other: Int
+            ) { }
+            """)
+    }
+
+    @Test
+    func correctionMultilineSignaturePreservesDefaultCollectionIndentation() throws {
+        let rule = try MultilineParametersRule(configuration: [:])
+        let file = SwiftLintFile(contents: """
+            func foo(
+                values: [Int] = [
+                    1,
+                    2,
+                ],
+                flag: Bool, other: Int
+            ) { }
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func foo(
+                values: [Int] = [
+                    1,
+                    2,
+                ],
+                flag: Bool,
+                other: Int
+            ) { }
+            """)
+    }
+
+    @Test
+    func correctionReindentsAlignedDefaultClosureRelativeToParameter() throws {
+        let rule = try MultilineParametersRule(configuration: [:])
+        let file = SwiftLintFile(contents: """
+            func foo(param1: Int,
+                     callback: () -> Void = {
+                         print("callback")
+                     },
+                     flag: Bool, other: Int) { }
+            """)
+
+        #expect(rule.correct(file: file) == 1)
+        #expect(file.contents == """
+            func foo(
+                param1: Int,
+                callback: () -> Void = {
+                    print("callback")
+                },
+                flag: Bool,
+                other: Int
+            ) { }
+            """)
+    }
+
+    @Test
     func correctionRespectsDisabledRegions() throws {
         let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
         let file = SwiftLintFile(contents: """

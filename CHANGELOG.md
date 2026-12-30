@@ -17,11 +17,9 @@
   `)` would otherwise be stranded with the last argument.  
   [GandaLF2006](https://github.com/GandaLF2006)
 
-* Add autocorrection to the `multiline_parameters` rule, expanding single-line
-  function and initializer declarations to one-parameter-per-line with the closing
-  parenthesis on its own line, and splitting multi-line declarations where parameters
-  share a line. Diagnostics now identify the offending parameters; existing baselines
-  and line-based `swiftlint:disable:this/next` commands may need adjustment.
+* Add autocorrection to `multiline_parameters`, putting each parameter and the
+  closing parenthesis on its own line. Diagnostics now point to offending parameters;
+  baselines and line-based `swiftlint:disable:this/next` commands may need adjustment.
   [GandaLF2006](https://github.com/GandaLF2006)
 
 ### Bug Fixes

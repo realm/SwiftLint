@@ -238,14 +238,11 @@ private extension MultilineParametersRule {
 
             var node = Syntax(declNode)
             while let parent = node.parent {
-                if let function = parent.as(FunctionDeclSyntax.self),
-                   isInsideParameterClause(of: function.signature),
-                   hasCorrectableViolation(for: function.signature, declNode: function) {
-                    return true
-                }
-                if let initializer = parent.as(InitializerDeclSyntax.self),
-                   isInsideParameterClause(of: initializer.signature),
-                   hasCorrectableViolation(for: initializer.signature, declNode: initializer) {
+                let signature = parent.as(FunctionDeclSyntax.self)?.signature
+                    ?? parent.as(InitializerDeclSyntax.self)?.signature
+                if let signature,
+                   isInsideParameterClause(of: signature),
+                   hasCorrectableViolation(for: signature, declNode: parent) {
                     return true
                 }
                 node = parent

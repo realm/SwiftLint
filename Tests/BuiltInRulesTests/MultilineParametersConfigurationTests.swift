@@ -39,4 +39,15 @@ struct MultilineParametersConfigurationTests {
                 """
         )
     }
+
+    @Test
+    func validMaxNumberOfSingleLineParametersWithSingleLineDisabled() {
+        #expect(throws: Never.self) {
+            var config = MultilineParametersConfiguration()
+            try config.apply(configuration: [
+                "allows_single_line": false,
+                "max_number_of_single_line_parameters": 1,
+            ])
+        }
+    }
 }

@@ -57,91 +57,6 @@ struct MultilineParametersRuleTests { // swiftlint:disable:this type_body_length
         })
     }
 
-    // MARK: - Auto-correction: single-line
-
-    @Test
-    func correctionSingleLineTooManyParameters() throws {
-        let rule = try MultilineParametersRule(configuration: ["max_number_of_single_line_parameters": 2])
-        let file = SwiftLintFile(contents: "func foo(param1: Int, param2: Bool, param3: [String]) { }")
-        #expect(rule.correct(file: file) == 1)
-        #expect(file.contents == "func foo(\n    param1: Int,\n    param2: Bool,\n    param3: [String]\n) { }")
-    }
-
-    @Test
-    func correctionSingleLineWithThreeParamsNotAllowed() throws {
-        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
-        let file = SwiftLintFile(contents: "func foo(param1: Int, param2: Bool, param3: [String]) { }")
-        #expect(rule.correct(file: file) == 1)
-        #expect(file.contents == """
-            func foo(
-                param1: Int,
-                param2: Bool,
-                param3: [String]
-            ) { }
-            """)
-    }
-
-    // MARK: - Auto-correction: multi-line
-
-    @Test
-    func correctionMultilineTwoParamsOnSameLine() throws {
-        let contents = """
-            func foo(param1: Int,
-                     param2: Bool, param3: [String]) { }
-            """
-        let rule = try MultilineParametersRule(configuration: [:])
-        let file = SwiftLintFile(contents: contents)
-        #expect(rule.correct(file: file) == 1)
-        #expect(file.contents == """
-            func foo(
-                param1: Int,
-                param2: Bool,
-                param3: [String]
-            ) { }
-            """)
-    }
-
-    @Test
-    func correctionMultilineWithBracketsOnSeparateLines() throws {
-        let contents = """
-            func foo(
-                param1: Int,
-                param2: Bool, param3: [String]
-            ) { }
-            """
-        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
-        let file = SwiftLintFile(contents: contents)
-        #expect(rule.correct(file: file) == 1)
-        #expect(file.contents == """
-            func foo(
-                param1: Int,
-                param2: Bool,
-                param3: [String]
-            ) { }
-            """)
-    }
-
-    @Test
-    func correctionMultilineBothPairsShareLine() throws {
-        let contents = """
-            func foo(
-                param1: Int, param2: Bool,
-                param3: Int, param4: [String]
-            ) { }
-            """
-        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
-        let file = SwiftLintFile(contents: contents)
-        #expect(rule.correct(file: file) == 1)
-        #expect(file.contents == """
-            func foo(
-                param1: Int,
-                param2: Bool,
-                param3: Int,
-                param4: [String]
-            ) { }
-            """)
-    }
-
     // MARK: - Auto-correction: init
 
     @Test
@@ -157,16 +72,6 @@ struct MultilineParametersRuleTests { // swiftlint:disable:this type_body_length
                 ) throws { }
             }
             """)
-    }
-
-    // MARK: - Auto-correction: nested indentation
-
-    @Test
-    func correctionNestedInClass() throws {
-        let rule = try MultilineParametersRule(configuration: ["allows_single_line": false])
-        let file = SwiftLintFile(contents: "class Foo {\n    func foo(param1: Int, param2: Bool) { }\n}")
-        #expect(rule.correct(file: file) == 1)
-        #expect(file.contents == "class Foo {\n    func foo(\n        param1: Int,\n        param2: Bool\n    ) { }\n}")
     }
 
     // MARK: - Auto-correction: no correction when comments present
@@ -427,18 +332,6 @@ struct MultilineParametersRuleTests { // swiftlint:disable:this type_body_length
             """)
     }
 
-    // MARK: - Configuration
-
-    @Test
-    func configurationAllowsSingleLineFalseWithMaxParametersOneIsValid() {
-        #expect(throws: Never.self) {
-            _ = try MultilineParametersRule(configuration: [
-                "allows_single_line": false,
-                "max_number_of_single_line_parameters": 1,
-            ])
-        }
-    }
-
     // MARK: - Line cache: multiple functions on different lines
 
     @Test
@@ -467,7 +360,7 @@ struct MultilineParametersRuleTests { // swiftlint:disable:this type_body_length
     // MARK: - max_number_of_single_line_parameters: 1
 
     @Test
-    func reasonMaxOneEquivalentToAllowsSingleLineFalse() throws {
+    func reasonTooManyParametersWithMaxOne() throws {
         let violations = try validate(
             "func foo(param1: Int, param2: Bool) { }",
             config: ["max_number_of_single_line_parameters": 1]

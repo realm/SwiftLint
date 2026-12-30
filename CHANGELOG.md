@@ -17,6 +17,11 @@
   `)` would otherwise be stranded with the last argument.  
   [GandaLF2006](https://github.com/GandaLF2006)
 
+* Add autocorrection to `multiline_parameters`, putting each parameter and the
+  closing parenthesis on its own line. Diagnostics now point to offending parameters;
+  baselines and line-based `swiftlint:disable:this/next` commands may need adjustment.
+  [GandaLF2006](https://github.com/GandaLF2006)
+
 ### Bug Fixes
 
 * Preserve inline comments when `control_statement` removes parentheses during

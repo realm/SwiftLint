@@ -25,7 +25,7 @@ struct MultilineParametersConfigurationTests {
     }
 
     @Test
-    func invalidMaxNumberOfSingleLineParametersWithSingleLineEnabled() async throws {
+    func invalidMaxNumberOfSingleLineParametersWithSingleLineDisabled() async throws {
         let console = try await Issue.captureConsole {
             var config = MultilineParametersConfiguration()
             try config.apply(
@@ -38,5 +38,16 @@ struct MultilineParametersConfigurationTests {
                 'max_number_of_single_line_parameters' has no effect when 'allows_single_line' is false.
                 """
         )
+    }
+
+    @Test
+    func validMaxNumberOfSingleLineParametersWithSingleLineDisabled() {
+        #expect(throws: Never.self) {
+            var config = MultilineParametersConfiguration()
+            try config.apply(configuration: [
+                "allows_single_line": false,
+                "max_number_of_single_line_parameters": 1,
+            ])
+        }
     }
 }

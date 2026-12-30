@@ -12,6 +12,12 @@
 
 ### Enhancements
 
+* Add `allow_visibility` configuration option to `one_declaration_per_file` to
+  ignore declarations whose access level is less than or equal to the specified
+  visibility.  
+  [DeviousCardinal00](https://github.com/DeviousCardinal00)
+  [#5931](https://github.com/realm/SwiftLint/issues/5931)
+
 * Add autocorrection to the `multiline_call_arguments` rule, expanding single-line
   and multi-line calls to one-argument-per-line, including nested calls whose closing
   `)` would otherwise be stranded with the last argument.  

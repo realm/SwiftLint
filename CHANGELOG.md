@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Fix false positives in `overridden_super_call` when `super` is called once
+  per mutually exclusive branch.  
+  [hvboq](https://github.com/hvboq)
+  [#5655](https://github.com/realm/SwiftLint/issues/5655)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

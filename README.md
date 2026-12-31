@@ -916,17 +916,32 @@ applying corrections.
 
 ### Analyze
 
-The `swiftlint analyze` command can lint Swift files using the
-full type-checked AST. The compiler log path containing the clean `swiftc` build
-command invocation (incremental builds will fail) must be passed to `analyze`
-via the `--compiler-log-path` flag.
-e.g. `--compiler-log-path /path/to/xcodebuild.log`
+Use `analyzer_rules` in `.swiftlint.yml` to enable rules for `swiftlint analyze`.
+These rules are opt-in and separate from those run by `swiftlint lint`. This
+example enables the check for implicit uses of `self`.
 
-This can be obtained by
+```yaml
+analyzer_rules:
+  - explicit_self
+```
 
-1. Cleaning DerivedData (incremental builds won't work with analyze)
-2. Running `xcodebuild -workspace {WORKSPACE}.xcworkspace -scheme {SCHEME} > xcodebuild.log`
-3. Running `swiftlint analyze --compiler-log-path xcodebuild.log`
+Analyzer rules use the type-checked Swift syntax tree. SwiftLint needs the
+`swiftc` arguments for each file, so capture a clean build log. An incremental
+build can omit the commands for unchanged files. Replace `MyApp` with your
+scheme and add `-workspace MyApp.xcworkspace` to `xcodebuild` if needed.
+
+```shell
+xcodebuild -scheme MyApp clean build > xcodebuild.log 2>&1
+swiftlint analyze --compiler-log-path xcodebuild.log --reporter json --output analyzer.json
+```
+
+Compiler warnings about unused variables stay in `xcodebuild.log`. SwiftLint
+writes its own violations to `analyzer.json`. To print the report in the
+terminal, omit `--reporter json --output analyzer.json`.
+
+SwiftLint can also flag unnecessary `swiftlint:disable` comments with
+`superfluous_disable_command`. To report only `explicit_self` violations,
+add `--only-rule explicit_self` to the `swiftlint analyze` command.
 
 Analyzer rules tend to be considerably slower than lint rules.
 

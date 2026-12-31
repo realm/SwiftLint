@@ -80,7 +80,7 @@ extension Configuration {
         return paths.filter { !excluder.excludes(path: $0) }
     }
 
-    private func createExcluder(excludeByPrefix: Bool) -> Excluder {
+    func createExcluder(excludeByPrefix: Bool) -> Excluder {
         if excludedPaths.isEmpty {
             return .noExclusion
         }

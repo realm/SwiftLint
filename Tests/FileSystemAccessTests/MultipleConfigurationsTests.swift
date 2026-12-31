@@ -622,7 +622,316 @@ struct MultipleConfigurationsTests { // swiftlint:disable:this type_body_length
         #expect(remoteConfig == Configuration())
     }
 
+    // MARK: - Nested & Child Config Excluded Paths
+    @Test(.temporaryDirectory)
+    func nestedConfigWithParentConfigHonorsExcludedPaths() async throws {
+        let root = URL.cwd
+        let sub = root.appending(path: "Sub", directoryHint: .isDirectory)
+        let generated = sub.appending(path: "Generated", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: generated, withIntermediateDirectories: true)
+
+        try """
+            allow_zero_lintable_files: true
+            disabled_rules:
+              - trailing_newline
+            """.write(to: root.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+        try """
+            parent_config: ../.swiftlint.yml
+            excluded:
+              - WidgetExtension.swift
+              - ./LocalExcluded.swift
+              - Generated
+              - "*.generated.swift"
+            """.write(to: sub.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+
+        for file in [
+            sub.appending(path: "WidgetExtension.swift"),
+            sub.appending(path: "LocalExcluded.swift"),
+            generated.appending(path: "Gen.swift"),
+            sub.appending(path: "Foo.generated.swift"),
+            sub.appending(path: "Keep.swift"),
+        ] {
+            try "let value = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        }
+
+        // Linting Sub with an absolute path from root (exact #3645 scenario).
+        #expect(try await visitedFileNames(workingDirectory: root, paths: [sub]) == ["Keep.swift"])
+        // Linting Sub with a relative path from root.
+        #expect(try await visitedFileNames(workingDirectory: root, paths: ["Sub".url()]) == ["Keep.swift"])
+        // Linting `.` from inside Sub.
+        #expect(try await visitedFileNames(workingDirectory: sub, paths: [sub]) == ["Keep.swift"])
+        // Passing an excluded file directly from root.
+        #expect(
+            try await visitedFileNames(
+                workingDirectory: root,
+                paths: [sub.appending(path: "WidgetExtension.swift")]
+            ).isEmpty
+        )
+    }
+
+    @Test(.temporaryDirectory)
+    func nestedConfigHonorsExcludedGlobAndParentRelativePaths() async throws {
+        let root = URL.cwd
+        let sub = root.appending(path: "Sub", directoryHint: .isDirectory)
+        let subDeep = sub.appending(path: "Deep", directoryHint: .isDirectory)
+        let subGenerated = sub.appending(path: "Generated", directoryHint: .isDirectory)
+        let other = root.appending(path: "Other", directoryHint: .isDirectory)
+        for directory in [subDeep, subGenerated, other] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+
+        let absExcluded = sub.appending(path: "AbsExcluded.swift")
+        try "excluded:\n  - RootExcluded.swift\n".write(
+            to: root.appending(path: ".swiftlint.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try """
+            excluded:
+              - "**/*.generated.swift"
+              - Generated/*.swift
+              - ../Sub/RelativeExcluded.swift
+              - "\(absExcluded.path)"
+            """.write(to: sub.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+
+        for file in [
+            root.appending(path: "RootExcluded.swift"),
+            sub.appending(path: "RelativeExcluded.swift"),
+            absExcluded,
+            subDeep.appending(path: "Foo.generated.swift"),
+            subGenerated.appending(path: "Gen.swift"),
+            sub.appending(path: "Keep.swift"),
+            other.appending(path: "OtherKeep.swift"),
+        ] {
+            try "let value = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        }
+
+        // Root's excluded entry must be preserved when merging the nested config.
+        let rootConfig = Configuration(configurationFiles: [])
+        let nestedConfig = rootConfig.configuration(for: SwiftLintFile(path: sub.appending(path: "Keep.swift"))!)
+        #expect(nestedConfig.excludedPaths.contains(root.appending(path: "RootExcluded.swift").standardizedFileURL))
+
+        #expect(
+            try await visitedFileNames(workingDirectory: root, paths: [root])
+                == ["Keep.swift", "OtherKeep.swift"]
+        )
+    }
+
+    @Test(.temporaryDirectory)
+    func childConfigHonorsExcludedRelativeToChildDirectory() async throws {
+        let root = URL.cwd
+        let sub = root.appending(path: "Sub", directoryHint: .isDirectory)
+        let generated = sub.appending(path: "Generated", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: generated, withIntermediateDirectories: true)
+
+        try """
+            child_config: Sub/.swiftlint.yml
+            excluded:
+              - RootExcluded.swift
+            """.write(to: root.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+        try """
+            excluded:
+              - WidgetExtension.swift
+              - Generated
+              - "*.generated.swift"
+              - ../SharedExcluded.swift
+            """.write(to: sub.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+
+        for file in [
+            root.appending(path: "RootExcluded.swift"),
+            root.appending(path: "SharedExcluded.swift"),
+            root.appending(path: "RootKeep.swift"),
+            sub.appending(path: "WidgetExtension.swift"),
+            generated.appending(path: "Gen.swift"),
+            sub.appending(path: "Foo.generated.swift"),
+            sub.appending(path: "SubKeep.swift"),
+        ] {
+            try "let value = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        }
+
+        #expect(
+            try await visitedFileNames(workingDirectory: root, paths: [root])
+                == ["RootKeep.swift", "SubKeep.swift"]
+        )
+        #expect(try await visitedFileNames(workingDirectory: root, paths: [sub]) == ["SubKeep.swift"])
+        #expect(try await visitedFileNames(workingDirectory: sub, paths: [sub]) == ["SubKeep.swift"])
+    }
+
+    @Test(.temporaryDirectory)
+    func parentConfigChainHonorsExcludedRelativeToEachConfig() async throws {
+        let root = URL.cwd
+        let base = root.appending(path: "base", directoryHint: .isDirectory)
+        let mid = root.appending(path: "mid", directoryHint: .isDirectory)
+        let app = root.appending(path: "app", directoryHint: .isDirectory)
+        for directory in [base, mid, app] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+
+        try "excluded:\n  - BaseExcluded.swift\n".write(
+            to: base.appending(path: ".swiftlint.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "parent_config: ../base/.swiftlint.yml\nexcluded:\n  - MidExcluded.swift\n".write(
+            to: mid.appending(path: ".swiftlint.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try """
+            parent_config: ../mid/.swiftlint.yml
+            excluded:
+              - AppExcluded.swift
+              - "*.generated.swift"
+            """.write(to: app.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+
+        for file in [
+            base.appending(path: "BaseExcluded.swift"),
+            base.appending(path: "BaseKeep.swift"),
+            mid.appending(path: "MidExcluded.swift"),
+            mid.appending(path: "MidKeep.swift"),
+            app.appending(path: "AppExcluded.swift"),
+            app.appending(path: "App.generated.swift"),
+            app.appending(path: "AppKeep.swift"),
+        ] {
+            try "let value = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        }
+
+        let appConfig = app.appending(path: ".swiftlint.yml")
+        #expect(
+            try await visitedFileNames(
+                workingDirectory: root,
+                paths: [root],
+                configurationFiles: [appConfig]
+            ) == ["AppKeep.swift", "BaseKeep.swift", "MidKeep.swift"]
+        )
+    }
+
+    @Test(.temporaryDirectory)
+    func nestedConfigHonorsExcludeByPrefixOption() async throws {
+        let root = URL.cwd
+        let sub = root.appending(path: "Sub", directoryHint: .isDirectory)
+        let generated = sub.appending(path: "Generated", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: generated, withIntermediateDirectories: true)
+
+        try "disabled_rules:\n  - trailing_newline\n".write(
+            to: root.appending(path: ".swiftlint.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "excluded:\n  - Generated\n".write(
+            to: sub.appending(path: ".swiftlint.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        try "let value = 1\n".write(to: generated.appending(path: "Gen.swift"), atomically: true, encoding: .utf8)
+        try "let value = 1\n".write(to: sub.appending(path: "Keep.swift"), atomically: true, encoding: .utf8)
+
+        #expect(
+            try await visitedFileNames(
+                workingDirectory: root,
+                paths: [sub],
+                useExcludingByPrefix: true
+            ) == ["Keep.swift"]
+        )
+    }
+
+    #if os(macOS)
+    @Test(.temporaryDirectory)
+    func nestedConfigExcludesWhenWorkingDirectoryAndArgDifferByPrivatePrefix() async throws {
+        let basePath = URL.cwd.path
+        let realRoot: URL
+        let symlinkRoot: URL
+        if basePath.hasPrefix("/private/") {
+            realRoot = URL(filePath: basePath, directoryHint: .isDirectory)
+            symlinkRoot = URL(
+                filePath: String(basePath.dropFirst("/private".count)),
+                directoryHint: .isDirectory
+            )
+        } else {
+            let privatePath = "/private" + basePath
+            guard FileManager.default.fileExists(atPath: privatePath) else {
+                return
+            }
+            realRoot = URL(filePath: privatePath, directoryHint: .isDirectory)
+            symlinkRoot = URL(filePath: basePath, directoryHint: .isDirectory)
+        }
+        let realSub = realRoot.appending(path: "Sub", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: realSub, withIntermediateDirectories: true)
+
+        try """
+            allow_zero_lintable_files: true
+            disabled_rules:
+              - trailing_newline
+            """.write(to: realRoot.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+        try "excluded:\n  - WidgetExtension.swift\n".write(
+            to: realSub.appending(path: ".swiftlint.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "let value = 1\n".write(
+            to: realSub.appending(path: "WidgetExtension.swift"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let symlinkFile = symlinkRoot.appending(path: "Sub/WidgetExtension.swift")
+        #expect(try await visitedFileNames(workingDirectory: realRoot, paths: [symlinkFile]).isEmpty)
+        let symlinkSub = symlinkRoot.appending(path: "Sub", directoryHint: .isDirectory)
+        #expect(try await visitedFileNames(workingDirectory: realRoot, paths: [symlinkSub]).isEmpty)
+    }
+    #endif
+
     // MARK: - Helpers
+    private func visitedFileNames(
+        workingDirectory: URL,
+        paths: [URL],
+        configurationFiles: [URL] = [],
+        useExcludingByPrefix: Bool = false
+    ) async throws -> [String] {
+        try await CurrentWorkingDirectory.$url.withValue(workingDirectory) {
+            let config = Configuration(configurationFiles: configurationFiles)
+            let options = LintOrAnalyzeOptions(
+                mode: .lint,
+                paths: paths,
+                useSTDIN: false,
+                configurationFiles: configurationFiles,
+                strict: false,
+                lenient: false,
+                forceExclude: false,
+                useExcludingByPrefix: useExcludingByPrefix,
+                useScriptInputFiles: false,
+                useScriptInputFileLists: false,
+                benchmark: false,
+                reporter: nil,
+                baseline: nil,
+                writeBaseline: nil,
+                workingDirectory: nil,
+                quiet: true,
+                output: nil,
+                progress: false,
+                cachePath: nil,
+                ignoreCache: true,
+                enableAllRules: false,
+                onlyRule: [],
+                autocorrect: false,
+                format: false,
+                disableSourceKit: false,
+                compilerLogPath: nil,
+                compileCommands: nil,
+                checkForUpdates: false
+            )
+            let files = try await config.visitLintableFiles(
+                options: options,
+                storage: RuleStorage(),
+                visitorBlock: { _ in
+                    // Only the set of visited files matters, not the violations found in them.
+                }
+            )
+            return files.compactMap { $0.path?.lastPathComponent }.sorted()
+        }
+    }
+
     /// This helper function checks whether two configurations are equal except for their file graph.
     /// This is needed to test a child/parent merged config against an expected config.
     func assertEqualExceptForFileGraph(_ configuration1: Configuration, _ configuration2: Configuration) {

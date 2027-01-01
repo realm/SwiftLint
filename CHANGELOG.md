@@ -12,6 +12,11 @@
 
 ### Enhancements
 
+* Show how to load text from `NSItemProvider` with `String.self` in the
+  `legacy_objc_type` rule examples.  
+  [arimu1](https://github.com/arimu1)
+  [#6810](https://github.com/realm/SwiftLint/issues/6810)
+
 * Add autocorrection to the `multiline_call_arguments` rule, expanding single-line
   and multi-line calls to one-argument-per-line, including nested calls whose closing
   `)` would otherwise be stranded with the last argument.  

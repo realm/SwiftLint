@@ -37,8 +37,22 @@ struct LegacyObjcTypeRule: Rule {
         identifier: "legacy_objc_type",
         name: "Legacy Objective-C Reference Type",
         description: "Prefer Swift value types to bridged Objective-C reference types",
+        rationale: """
+            The Swift overload of `NSItemProvider.loadObject(ofClass:completionHandler:)` accepts `String.self`
+            because its Objective-C counterpart, `NSString`, conforms to `NSItemProviderReading`.
+            The completion handler receives a `String?` directly, so no cast is needed.
+            """,
         kind: .idiomatic,
         nonTriggeringExamples: #examples([
+            """
+            func loadText(from provider: NSItemProvider) {
+                _ = provider.loadObject(ofClass: String.self) { value, _ in
+                    if let text = value {
+                        print(text)
+                    }
+                }
+            }
+            """,
             "var array = Array<Int>()",
             "var calendar: Calendar? = nil",
             "var formatter: NSDataDetector",
@@ -53,6 +67,15 @@ struct LegacyObjcTypeRule: Rule {
             """.asExample(configuration: ["allowed_types": ["NSData", "NSNumber", "NSURLRequest"]]),
         ]),
         triggeringExamples: #examples([
+            """
+            func loadText(from provider: NSItemProvider) {
+                _ = provider.loadObject(ofClass: ↓NSString.self) { value, _ in
+                    if let text = value as? String {
+                        print(text)
+                    }
+                }
+            }
+            """,
             "var array = ↓NSArray()",
             "var calendar: ↓NSCalendar? = nil",
             "_ = ↓NSURLRequest.CachePolicy.reloadIgnoringLocalCacheData",

@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Keep the space after the closing parenthesis when `trailing_closure` rewrites a
+  call. `xs.first(where: { $0 > 1 }) ?? y` used to become `xs.first { $0 > 1 }?? y`,
+  which does not compile.  
+  [InnoxCodes](https://github.com/InnoxCodes)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

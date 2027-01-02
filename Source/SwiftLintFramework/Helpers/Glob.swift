@@ -17,13 +17,23 @@ import WinSDK
 // Adapted from https://gist.github.com/efirestone/ce01ae109e08772647eb061b3bb387c3
 
 struct Glob {
-    static func resolveGlob(_ pattern: URL) -> [URL] {
+    static func resolveGlob(
+        _ pattern: URL,
+        excluder: Excluder = .noExclusion,
+        keepExcludedRoots: Bool = false,
+        visitingDirectory: (@Sendable (URL) -> Void)? = nil
+    ) -> [URL] {
         let globCharset = CharacterSet(charactersIn: "*?[]")
         guard pattern.path.rangeOfCharacter(from: globCharset) != nil else {
             return [pattern]
         }
 
-        return expandGlobstar(pattern: pattern)
+        return expandGlobstar(
+            pattern: pattern,
+            excluder: excluder,
+            keepExcludedRoots: keepExcludedRoots,
+            visitingDirectory: visitingDirectory
+        )
             .reduce(into: [URL]()) { paths, pattern in
 #if os(Windows)
                 paths.append(contentsOf: Self.windowsResolve(pattern))
@@ -138,7 +148,12 @@ struct Glob {
         ]
     }
 
-    private static func expandGlobstar(pattern: URL) -> [URL] {
+    private static func expandGlobstar(
+        pattern: URL,
+        excluder: Excluder,
+        keepExcludedRoots: Bool,
+        visitingDirectory: (@Sendable (URL) -> Void)?
+    ) -> [URL] {
         guard pattern.path.contains("**") else {
             return [pattern]
         }
@@ -148,6 +163,12 @@ struct Glob {
             return []
         }
         let searchPath = firstPart.isEmpty ? URL.cwd : firstPart.url(directoryHint: .isDirectory)
+        var lastPart = parts.joined(separator: "**")
+        if excluder.excludes(path: searchPath, isDirectory: true) {
+            return keepExcludedRoots && lastPart.isEmpty ? [searchPath] : []
+        }
+
+        visitingDirectory?(searchPath)
         let enumerator = FileManager.default.enumerator(
             at: searchPath,
             includingPropertiesForKeys: [.isDirectoryKey],
@@ -156,18 +177,25 @@ struct Glob {
                 return true
             }
         )
-        var directories = enumerator?.compactMap { item -> URL? in
-            guard let url = item as? URL,
-                  (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
-                return nil
+        var directories = [URL]()
+        if let enumerator {
+            while let item = enumerator.nextObject() {
+                guard let url = item as? URL,
+                      (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
+                    continue
+                }
+                if excluder.excludes(path: url, isDirectory: true) {
+                    enumerator.skipDescendants()
+                    continue
+                }
+                visitingDirectory?(url)
+                directories.append(url)
             }
-            return url
-        } ?? []
+        }
 
         // Check the base directory for the glob star as well.
         directories.insert(firstPart.url(directoryHint: .isDirectory), at: 0)
 
-        var lastPart = parts.joined(separator: "**")
         var results = [URL]()
 
         // Include the globstar root directory ("dir/") in a pattern like "dir/**" or "dir/**/"
@@ -177,7 +205,14 @@ struct Glob {
         }
 
         for directory in directories {
-            results.append(contentsOf: expandGlobstar(pattern: directory.appending(path: lastPart)))
+            results.append(
+                contentsOf: expandGlobstar(
+                    pattern: directory.appending(path: lastPart),
+                    excluder: excluder,
+                    keepExcludedRoots: keepExcludedRoots,
+                    visitingDirectory: visitingDirectory
+                )
+            )
         }
 
         return results

@@ -19,6 +19,11 @@
 
 ### Bug Fixes
 
+* Avoid enumerating excluded directories when using `/**` patterns, `included`
+  globs, or `--use-alternative-excluding`.  
+  [hvboq](https://github.com/hvboq)
+  [#6259](https://github.com/realm/SwiftLint/issues/6259)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

@@ -141,6 +141,11 @@ private extension StructDeclSyntax {
             let propertyId = property.firstIdentifier
             let propertyTypeDescription = property.typeDescription
 
+            guard propertyId.identifier.text == parameter.firstName.text,
+                  propertyTypeDescription == nil || propertyTypeDescription == parameter.typeDescription else {
+                return false
+            }
+
             // Ensure that parameters that correspond to properties declared using 'var' have a default
             // argument that is identical to the property's default value. Otherwise, a default argument
             // doesn't match the memberwise initializer.
@@ -148,9 +153,7 @@ private extension StructDeclSyntax {
                 guard initializer.value.description == parameter.defaultValue?.value.description else {
                     return false
                 }
-            } else if parameter.defaultValue != nil ||
-                      propertyId.identifier.text != parameter.firstName.text ||
-                      (propertyTypeDescription != nil && propertyTypeDescription != parameter.typeDescription) {
+            } else if parameter.defaultValue != nil {
                 return false
             }
         }

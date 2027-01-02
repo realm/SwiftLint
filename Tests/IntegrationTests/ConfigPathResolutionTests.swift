@@ -133,19 +133,11 @@ struct ConfigPathResolutionTests {
             in: "_5_wildcard_patterns",
             paths: ["project/Sources/Models/User.swift", "project/Sources/Models/User.generated.swift"]
         )
-        withKnownIssue("Wildcard patterns do not work as expected.") {
-            #expect(
-                visitedWithPaths == ["project/Sources/Models/User.swift"]
-            )
-        }
+        #expect(visitedWithPaths == ["project/Sources/Models/User.swift"])
 
         // `swiftlint --quiet --no-cache`
         let visitedWithoutPaths = try await visitedLintableFilePaths(in: "_5_wildcard_patterns", paths: [])
-        withKnownIssue("Wildcard patterns do not work as expected.") {
-            #expect(
-                visitedWithoutPaths == ["project/Sources/Models/User.swift"]
-            )
-        }
+        #expect(visitedWithoutPaths == ["project/Sources/Models/User.swift"])
     }
 
     @Test

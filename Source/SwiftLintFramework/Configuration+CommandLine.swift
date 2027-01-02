@@ -116,17 +116,25 @@ extension Configuration {
             )
         }
 
-        return files.parallelFilterGroup { file in
-            let fileConfiguration = configuration(for: file)
-
-            // Files whose configuration specifies they should be excluded will be skipped
-            let shouldSkip = fileConfiguration.excludedPaths.contains { excludedPath in
-                let filePathComponents = file.path?.pathComponents ?? []
-                let excludedPathComponents = excludedPath.pathComponents
-                return filePathComponents.starts(with: excludedPathComponents)
+        let groupedFiles = files.parallelFilterGroup { configuration(for: $0) }
+        return groupedFiles.reduce(into: [:]) { result, entry in
+            let (fileConfiguration, configFiles) = entry
+            if fileConfiguration.excludedPaths.isEmpty {
+                result[fileConfiguration] = configFiles
+                return
             }
 
-            return shouldSkip ? nil : fileConfiguration
+            // Files whose configuration specifies they should be excluded will be skipped.
+            let excluder = fileConfiguration.createExcluder(
+                excludeByPrefix: visitor.options.useExcludingByPrefix
+            )
+            let filtered = configFiles.filter { file in
+                guard let path = file.path else { return true }
+                return !excluder.excludes(path: path)
+            }
+            if filtered.isNotEmpty {
+                result[fileConfiguration] = filtered
+            }
         }
     }
 

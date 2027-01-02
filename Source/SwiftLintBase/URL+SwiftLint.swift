@@ -80,7 +80,7 @@ public extension URL {
             index += 1
         }
 
-        var newPath = base
+        var newPath = base.standardizedFileURL
         for _ in index..<baseComponents.count {
             newPath.deleteLastPathComponent()
         }

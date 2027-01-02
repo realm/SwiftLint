@@ -19,6 +19,10 @@
 
 ### Bug Fixes
 
+* Fix nested and child configuration `excluded` paths being ignored for glob
+  patterns and `/private`-symlinked paths.  
+  [#3645](https://github.com/realm/SwiftLint/issues/3645)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

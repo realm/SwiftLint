@@ -119,6 +119,30 @@ internal extension Configuration {
         }
 
         // MARK: - Methods: Validation
+        func isRuleEnabled(_ ruleType: any Rule.Type) -> Bool {
+            let identifier = ruleType.identifier
+            switch mode {
+            case .allCommandLine:
+                return true
+            case let .onlyConfiguration(onlyRules), let .onlyCommandLine(onlyRules):
+                if onlyRules.contains(identifier) {
+                    return true
+                }
+                if ruleType is CustomRules.Type {
+                    return !customRulesIdentifiers.isDisjoint(with: onlyRules)
+                }
+                return false
+            case let .defaultConfiguration(disabled, optIn):
+                if disabled.contains(identifier) {
+                    return false
+                }
+                if ruleType is any OptInRule.Type {
+                    return optIn.contains(identifier)
+                }
+                return true
+            }
+        }
+
         private func validate(optInRuleIds: Set<String>, valid: Set<String>) -> Set<String> {
             validate(ruleIds: optInRuleIds, valid: valid.union([RuleIdentifier.all.stringRepresentation]))
         }

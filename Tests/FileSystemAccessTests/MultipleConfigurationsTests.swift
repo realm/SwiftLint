@@ -3,6 +3,7 @@ import TestHelpers
 import Testing
 
 @testable import SwiftLintBuiltInRules
+@testable import SwiftLintCore
 @testable import SwiftLintFramework
 
 // swiftlint:disable file_length
@@ -541,6 +542,198 @@ struct MultipleConfigurationsTests { // swiftlint:disable:this type_body_length
         #expect(issue == Issue.ruleNotPresentInOnlyRules(ruleID: ruleType.identifier))
         #expect(
             Configuration.validateConfiguredRuleIsEnabled(onlyRules: [ruleType.identifier], ruleType: ruleType) == nil
+        )
+    }
+
+    @Test(.temporaryDirectory)
+    func parentOnlyRulesRuleEnabledInChildOptInDoesNotWarn() async throws {
+        try """
+        only_rules:
+          - comma
+        colon:
+          severity: error
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        opt_in_rules:
+          - colon
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            #expect(config.contains(rule: ColonRule.self))
+            let colonRule = config.rules.first { $0 is ColonRule } as? ColonRule
+            #expect(colonRule?.configuration.severityConfiguration.severity == .error)
+        }
+        #expect(console.isEmpty)
+    }
+
+    @Test(.temporaryDirectory)
+    func parentOnlyRulesRuleNotEnabledInChildStillWarns() async throws {
+        try """
+        only_rules:
+          - comma
+        colon:
+          severity: error
+        line_length: 80
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        opt_in_rules:
+          - colon
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            #expect(config.contains(rule: ColonRule.self))
+        }
+        #expect(
+            console == "warning: Found a configuration for 'line_length' rule, but it is not present in 'only_rules'."
+        )
+    }
+
+    @Test(.temporaryDirectory)
+    func parentOnlyRulesRuleEnabledInChildOnlyRulesDoesNotWarn() async throws {
+        try """
+        only_rules:
+          - comma
+        colon:
+          severity: error
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        only_rules:
+          - comma
+          - colon
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            #expect(config.contains(rule: ColonRule.self))
+        }
+        #expect(console.isEmpty)
+    }
+
+    @Test(.temporaryDirectory)
+    func parentDisabledRuleReenabledInChildDoesNotWarn() async throws {
+        try """
+        disabled_rules:
+          - colon
+        colon:
+          severity: error
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        opt_in_rules:
+          - colon
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            #expect(config.contains(rule: ColonRule.self))
+        }
+        #expect(console.isEmpty)
+    }
+
+    @Test(.temporaryDirectory)
+    func parentConfiguredOptInRuleEnabledInChildDoesNotWarn() async throws {
+        try """
+        implicit_return:
+          included:
+            - closure
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        opt_in_rules:
+          - implicit_return
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            #expect(config.contains(rule: ImplicitReturnRule.self))
+        }
+        #expect(console.isEmpty)
+    }
+
+    @Test(.temporaryDirectory)
+    func parentOnlyRulesCustomRuleEnabledInChildDoesNotWarn() async throws {
+        try """
+        only_rules:
+          - comma
+        custom_rules:
+          my_custom:
+            regex: "foo"
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        opt_in_rules:
+          - my_custom
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            let customRuleIDs = config.rules.customRules?.configuration.customRuleConfigurations.map(\.identifier)
+            #expect(customRuleIDs == ["my_custom"])
+        }
+        #expect(console.isEmpty)
+    }
+
+    @Test(.temporaryDirectory)
+    func parentOnlyRulesEnabledInMiddleChildAndDisabledInLeafDoesNotWarn() async throws {
+        try """
+        only_rules:
+          - comma
+        colon:
+          severity: error
+        """.write(to: "grandparent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: grandparent.yml
+        opt_in_rules:
+          - colon
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        disabled_rules:
+          - colon
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            #expect(!config.contains(rule: ColonRule.self))
+        }
+        #expect(console.isEmpty)
+    }
+
+    @Test(.temporaryDirectory)
+    func parentOnlyRulesOptedInAndDisabledInSameChildStillWarns() async throws {
+        try """
+        only_rules:
+          - comma
+        colon:
+          severity: error
+        """.write(to: "parent.yml".url(), atomically: true, encoding: .utf8)
+        try """
+        parent_config: parent.yml
+        opt_in_rules:
+          - colon
+        disabled_rules:
+          - colon
+        """.write(to: "child.yml".url(), atomically: true, encoding: .utf8)
+
+        let childURL = "child.yml".url()
+        let console = await Issue.captureConsole {
+            let config = Configuration(configurationFiles: [childURL])
+            #expect(!config.contains(rule: ColonRule.self))
+        }
+        #expect(
+            console == "warning: Found a configuration for 'colon' rule, but it is not present in 'only_rules'."
         )
     }
 

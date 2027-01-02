@@ -262,12 +262,14 @@ package extension Configuration {
             let configurationData = Array(configurationData.dropFirst())
 
             // Build first configuration
+            var pendingIssues = [(ruleType: any Rule.Type, issue: Issue)]()
             var firstConfiguration = try Configuration(
                 dict: firstConfigurationData.configurationDict,
                 location: firstConfigurationData.rootDirectory,
                 enableAllRules: enableAllRules,
                 onlyRule: onlyRule,
-                cachePath: cachePath
+                cachePath: cachePath,
+                configuredRuleIssues: &pendingIssues
             )
 
             // Set the config's rootDirectory to rootDirectory (+ adjust included / excluded paths that relate to it).
@@ -277,19 +279,25 @@ package extension Configuration {
             firstConfiguration.makeIncludedAndExcludedPaths(relativeTo: rootDirectory)
 
             // Build succeeding configurations
-            return try configurationData.reduce(firstConfiguration) {
+            let mergedConfiguration = try configurationData.reduce(firstConfiguration) {
                 var childConfiguration = try Configuration(
                     parentConfiguration: $0,
                     dict: $1.configurationDict,
                     location: $1.rootDirectory,
                     enableAllRules: enableAllRules,
                     onlyRule: onlyRule,
-                    cachePath: cachePath
+                    cachePath: cachePath,
+                    configuredRuleIssues: &pendingIssues
                 )
                 childConfiguration.fileGraph = Self(rootDirectory: $1.rootDirectory)
 
-                return $0.merged(withChild: childConfiguration, rootDirectory: rootDirectory)
+                let merged = $0.merged(withChild: childConfiguration, rootDirectory: rootDirectory)
+                pendingIssues.removeAll { merged.rulesWrapper.isRuleEnabled($0.ruleType) }
+                return merged
             }
+
+            pendingIssues.forEach { $0.issue.print() }
+            return mergedConfiguration
         }
     }
 }

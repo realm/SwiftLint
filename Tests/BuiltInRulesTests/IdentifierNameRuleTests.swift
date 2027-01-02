@@ -60,6 +60,7 @@ struct IdentifierNameRuleTests {
             "class C { static func ↓MyFunc() {} }",
             "class C { class func ↓MyFunc() {} }",
             "func ↓√ (arg: Double) -> Double { arg }",
+            "let ↓Ağaç = 0",
         ])
         let nonTriggeringExamples = baseDescription.nonTriggeringExamples +
             triggeringExamplesToRemove.removingViolationMarkers()

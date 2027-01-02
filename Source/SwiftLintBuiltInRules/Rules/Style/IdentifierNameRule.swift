@@ -223,6 +223,10 @@ private enum NamedDeclType: CustomStringConvertible {
 
 private extension String {
     var isViolatingCase: Bool {
+        // A letter of a script without case, such as "日", has no lowercase form to start with.
+        if self[startIndex].isLetter, !self[startIndex].isCased {
+            return false
+        }
         let firstCharacter = String(self[startIndex])
         guard firstCharacter.isUppercase() else {
             return false

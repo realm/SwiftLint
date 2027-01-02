@@ -19,6 +19,13 @@
 
 ### Bug Fixes
 
+* Recognize variables bound by `case` patterns in `if`, `guard`, `while` and
+  `for` statements (e.g. `if case let .failure(error) = result`) as shadowing
+  declarations. Previously, `redundant_self` reported and removed `self.` in
+  `self.error = error`, producing code that no longer compiles.  
+  [21prnv](https://github.com/21prnv)
+  [#6997](https://github.com/realm/SwiftLint/issues/6997)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

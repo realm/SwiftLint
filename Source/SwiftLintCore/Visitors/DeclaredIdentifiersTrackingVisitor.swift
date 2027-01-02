@@ -222,19 +222,33 @@ open class DeclaredIdentifiersTrackingVisitor<Configuration: RuleConfiguration>:
     }
 
     private func collectIdentifiers(from conditions: ConditionElementListSyntax) {
-        conditions
-            .compactMap { $0.condition.as(OptionalBindingConditionSyntax.self)?.pattern }
-            .forEach { collectIdentifiers(from: $0) }
+        for condition in conditions {
+            if let pattern = condition.condition.as(OptionalBindingConditionSyntax.self)?.pattern {
+                collectIdentifiers(from: pattern)
+            } else if let pattern = condition.condition.as(MatchingPatternConditionSyntax.self)?.pattern {
+                collectIdentifiers(from: pattern)
+            }
+        }
     }
 
     private func collectIdentifiers(from pattern: PatternSyntax) {
-        if let id = pattern.as(IdentifierPatternSyntax.self)?.identifier {
-            scope.addToCurrentScope(.localVariable(name: id))
-        } else if let tuple = pattern.as(TuplePatternSyntax.self) {
-            for element in tuple.elements {
-                collectIdentifiers(from: element.pattern)
-            }
-        }
+        BoundIdentifiersCollector(viewMode: .sourceAccurate)
+            .walk(tree: pattern, handler: \.identifiers)
+            .forEach { scope.addToCurrentScope(.localVariable(name: $0)) }
+    }
+}
+
+/// Collects all identifiers bound by a pattern, e.g. `a` and `b` in `let (a, b)`, `case let .c(a, b)` or
+/// `case .c(let a, var b)`.
+private final class BoundIdentifiersCollector: SyntaxVisitor {
+    private(set) var identifiers = [TokenSyntax]()
+
+    override func visitPost(_ node: IdentifierPatternSyntax) {
+        identifiers.append(node.identifier)
+    }
+
+    override func visit(_: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+        .skipChildren
     }
 }
 

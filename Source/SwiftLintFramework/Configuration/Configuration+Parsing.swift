@@ -50,6 +50,30 @@ extension Configuration {
         onlyRule: [String] = [],
         cachePath: String? = nil
     ) throws {
+        var configuredRuleIssues = [(ruleType: any Rule.Type, issue: Issue)]()
+        try self.init(
+            parentConfiguration: parentConfiguration,
+            dict: dict,
+            location: location,
+            ruleList: ruleList,
+            enableAllRules: enableAllRules,
+            onlyRule: onlyRule,
+            cachePath: cachePath,
+            configuredRuleIssues: &configuredRuleIssues
+        )
+        configuredRuleIssues.forEach { $0.issue.print() }
+    }
+
+    internal init(
+        parentConfiguration: Configuration? = nil,
+        dict: [String: Any],
+        location: URL = URL.cwd,
+        ruleList: RuleList = RuleRegistry.shared.list,
+        enableAllRules: Bool = false,
+        onlyRule: [String] = [],
+        cachePath: String? = nil,
+        configuredRuleIssues: inout [(ruleType: any Rule.Type, issue: Issue)]
+    ) throws {
         func defaultStringArray(_ object: Any?) -> [String] { [String].array(of: object) ?? [] }
 
         // Use either the new 'opt_in_rules' or fallback to the deprecated 'enabled_rules'
@@ -87,12 +111,14 @@ extension Configuration {
         )
 
         if onlyRule.isEmpty {
-            Self.validateConfiguredRulesAreEnabled(
-                parentConfiguration: parentConfiguration,
-                configurationDictionary: dict,
-                ruleList: ruleList,
-                rulesMode: rulesMode,
-                customRuleIdentifiers: Set(allRulesWrapped.customRules?.customRuleIdentifiers ?? [])
+            configuredRuleIssues.append(
+                contentsOf: Self.validateConfiguredRulesAreEnabled(
+                    parentConfiguration: parentConfiguration,
+                    configurationDictionary: dict,
+                    ruleList: ruleList,
+                    rulesMode: rulesMode,
+                    customRuleIdentifiers: Set(allRulesWrapped.customRules?.customRuleIdentifiers ?? [])
+                )
             )
         }
 
@@ -176,33 +202,43 @@ extension Configuration {
         ruleList: RuleList,
         rulesMode: RulesMode,
         customRuleIdentifiers: Set<String>
-    ) {
+    ) -> [(ruleType: any Rule.Type, issue: Issue)] {
+        switch rulesMode {
+        case .allCommandLine, .onlyCommandLine:
+            return []
+        case .onlyConfiguration, .defaultConfiguration:
+            break
+        }
+
+        var issues = [(ruleType: any Rule.Type, issue: Issue)]()
         for key in dict.keys where !validGlobalKeys.contains(key) {
             guard let identifier = ruleList.identifier(for: key),
                   let ruleType = ruleList.list[identifier] else {
                 continue
             }
 
-            switch rulesMode {
+            let issue: Issue? = switch rulesMode {
             case .allCommandLine, .onlyCommandLine:
-                return
+                nil
             case .onlyConfiguration(let onlyRules):
-                let issue = validateConfiguredRuleIsEnabled(
+                validateConfiguredRuleIsEnabled(
                     onlyRules: onlyRules,
                     ruleType: ruleType,
                     customRuleIdentifiers: customRuleIdentifiers
                 )
-                issue?.print()
             case let .defaultConfiguration(disabled: disabledRules, optIn: optInRules):
-                let issue = validateConfiguredRuleIsEnabled(
+                validateConfiguredRuleIsEnabled(
                     parentConfiguration: parentConfiguration,
                     disabledRules: disabledRules,
                     optInRules: optInRules,
                     ruleType: ruleType
                 )
-                issue?.print()
+            }
+            if let issue {
+                issues.append((ruleType: ruleType, issue: issue))
             }
         }
+        return issues
     }
 
     static func validateConfiguredRuleIsEnabled(

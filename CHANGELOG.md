@@ -19,6 +19,12 @@
 
 ### Bug Fixes
 
+* Don't emit spurious warnings for configured rules in a parent configuration's
+  `only_rules`, `disabled_rules`, or `opt_in_rules` when a child configuration
+  enables them.  
+  [bengidev](https://github.com/bengidev)
+  [#4007](https://github.com/realm/SwiftLint/issues/4007)
+
 * Preserve inline comments when `control_statement` removes parentheses during
   `swiftlint --fix`.  
   [theamodhshetty](https://github.com/theamodhshetty)

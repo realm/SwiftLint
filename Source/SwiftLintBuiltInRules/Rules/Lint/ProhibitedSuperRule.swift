@@ -69,6 +69,18 @@ struct ProhibitedSuperRule: Rule {
                 }
             }
             """,
+            """
+            class VC: UIViewController {
+                override func loadView() {↓
+                    do {
+                        try something()
+                        return
+                    } catch {
+                        super.loadView()
+                    }
+                }
+            }
+            """,
         ])
     )
 }

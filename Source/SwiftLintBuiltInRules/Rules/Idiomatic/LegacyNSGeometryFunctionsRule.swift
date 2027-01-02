@@ -76,6 +76,15 @@ struct LegacyNSGeometryFunctionsRule: Rule {
             "↓NSIntersectsRect(rect1, rect2 )\n↓NSWidth(rect  )":
                 "rect1.intersects(rect2)\nrect.width",
             "↓NSIntersectionRect(rect1, rect2)": "rect1.intersection(rect2)",
+            "↓NSMaxX(view.frame)": "view.frame.maxX",
+            "↓NSMaxX(frame ?? .zero)": "(frame ?? .zero).maxX",
+            "↓NSWidth(flag ? rect1 : rect2)": "(flag ? rect1 : rect2).width",
+            "↓NSInsetRect(value as! NSRect, 1, 1)": "(value as! NSRect).insetBy(dx: 1, dy: 1)",
+            "↓NSEqualRects(rect1, flag ? rect2 : rect3)": "rect1 == (flag ? rect2 : rect3)",
+            "!↓NSEqualSizes(size1, size2)": "!(size1 == size2)",
+            "↓NSEqualSizes(size1, size2) == false": "(size1 == size2) == false",
+            "↓NSEqualSizes(size1, size2).description": "(size1 == size2).description",
+            "flag && ↓NSEqualSizes(size1, size2) || other": "flag && size1 == size2 || other",
         ])
     )
 

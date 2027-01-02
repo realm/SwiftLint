@@ -78,15 +78,16 @@ open class LegacyFunctionRewriter<Configuration: RuleConfiguration>: ViolationsS
         let expr: ExprSyntax
         switch rewriteStrategy {
         case .equal:
-            expr = "\(trimmedArguments[0]) == \(trimmedArguments[1])"
+            let comparison: ExprSyntax = "\(trimmedArguments[0].asOperand) == \(trimmedArguments[1].asOperand)"
+            expr = node.isOperandOfTighterOperator ? "(\(comparison))" : comparison
         case let .property(name: propertyName):
-            expr = "\(trimmedArguments[0]).\(raw: propertyName)"
+            expr = "\(trimmedArguments[0].asOperand).\(raw: propertyName)"
         case let .function(name: functionName, argumentLabels: argumentLabels, reversed: reversed):
             let arguments = reversed ? trimmedArguments.reversed() : trimmedArguments
             let params = zip(argumentLabels, arguments.dropFirst())
                 .map { $0.isEmpty ? "\($1)" : "\($0): \($1)" }
                 .joined(separator: ", ")
-            expr = "\(arguments[0]).\(raw: functionName)(\(raw: params))"
+            expr = "\(arguments[0].asOperand).\(raw: functionName)(\(raw: params))"
         case .none, .noRewrite:
             return super.visit(node)
         }
@@ -105,10 +106,39 @@ private extension FunctionCallExprSyntax {
         }
         return rewriteStrategy == .noRewrite || arguments.count == rewriteStrategy.expectedInitialArguments
     }
+
+    /// Whether the call is next to an operator or member access that would only apply to a part of `a == b`.
+    var isOperandOfTighterOperator: Bool {
+        let previous = previousToken(viewMode: .sourceAccurate)?.tokenKind
+        if case .prefixOperator = previous {
+            return true
+        }
+        let next = nextToken(viewMode: .sourceAccurate)?.tokenKind
+        if [.period, .keyword(.as), .keyword(.is)].contains(next) {
+            return true
+        }
+        return [previous, next].contains {
+            if case let .binaryOperator(name) = $0 {
+                return !["&&", "||"].contains(name)
+            }
+            return false
+        }
+    }
 }
 
 private extension LabeledExprSyntax {
     var trimmingTrailingComma: LabeledExprSyntax {
         trimmed.with(\.trailingComma, nil).trimmed
+    }
+
+    /// The argument's expression, in parentheses if an operator or member access would only apply to a part of it.
+    var asOperand: ExprSyntax {
+        switch expression.kind {
+        case .declReferenceExpr, .forceUnwrapExpr, .functionCallExpr, .macroExpansionExpr, .memberAccessExpr,
+             .subscriptCallExpr, .superExpr, .tupleExpr:
+            expression.trimmed
+        default:
+            "(\(expression.trimmed))"
+        }
     }
 }

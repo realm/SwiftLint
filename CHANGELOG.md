@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Add missing parentheses when correcting `legacy_cggeometry_functions` and
+  `legacy_nsgeometry_functions`. `CGRectGetMaxX(frame ?? .zero)` was corrected
+  to `frame ?? .zero.maxX` and `!NSEqualSizes(a, b)` to `!a == b`.  
+  [nubidubi09](https://github.com/nubidubi09)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

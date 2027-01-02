@@ -656,6 +656,208 @@ struct ConfigurationTests { // swiftlint:disable:this type_body_length
         #expect(configuration2.cachePath == "cache/path/2")
     }
 
+    @Test(.temporaryDirectory)
+    func excludedDirectoryPatternsDoNotEnumerateDescendants() throws {
+        let root = try makeBuildExclusionFixture(at: URL.cwd)
+        let cases: [(excluded: [String], expectedFiles: Set<String>, forbiddenPaths: [String])] = [
+            ([".build"], ["App.swift", "Lib.swift", "Dep.swift"], [".build"]),
+            ([".build/"], ["App.swift", "Lib.swift", "Dep.swift"], [".build"]),
+            ([".build/**"], ["App.swift", "Lib.swift", "Dep.swift"], [".build"]),
+            (["**/.build"], ["App.swift", "Lib.swift"], [".build", "Packages/LocalPkg/.build"]),
+            (["**/.build/**"], ["App.swift", "Lib.swift"], [".build", "Packages/LocalPkg/.build"]),
+            (["Packages/*/.build/**"], ["App.swift", "Lib.swift", "TopLevel.swift", "Bad.swift"],
+             ["Packages/LocalPkg/.build"]),
+        ]
+
+        for testCase in cases {
+            assertExcludedDirectoriesNotVisited(
+                root: root,
+                excluded: testCase.excluded,
+                expectedFiles: testCase.expectedFiles,
+                forbiddenPaths: testCase.forbiddenPaths
+            )
+        }
+
+        // Passing an excluded directory directly (or including a subdirectory of one) must not enumerate it.
+        for excluded in [[".build"], [".build/**"]] {
+            assertDirectExcludedDirectoryNotVisited(
+                root: root,
+                target: ".build",
+                excluded: excluded
+            )
+        }
+        assertDirectExcludedDirectoryNotVisited(
+            root: root,
+            target: ".build/arm64",
+            excluded: [".build"]
+        )
+    }
+
+    @Test(.temporaryDirectory)
+    func excludedFilePatternDoesNotSkipSubdirectories() throws {
+        let root = URL.cwd
+        let fileManager = FileManager.default
+        let nestedDir = root.appending(path: "Sources/Excluded/Nested", directoryHint: .isDirectory)
+        try fileManager.createDirectory(at: nestedDir, withIntermediateDirectories: true)
+        try Data("let a = 1\n".utf8).write(to: root.appending(path: "Sources/Excluded/a.swift"))
+        try Data("let b = 1\n".utf8).write(to: root.appending(path: "Sources/Excluded/KeepFile.swift"))
+        try Data("let c = 1\n".utf8).write(to: nestedDir.appending(path: "KeepNested.swift"))
+
+        let config = Configuration(
+            excludedPaths: [root.appending(path: "Sources/Excluded/?.swift")]
+        )
+        let paths = config.lintablePaths(
+            inPath: root,
+            forceExclude: false,
+            excludeByPrefix: false
+        )
+
+        #expect(Set(paths.map(\.lastPathComponent)) == ["KeepFile.swift", "KeepNested.swift"])
+    }
+
+    @Test(.temporaryDirectory)
+    func excludeByPrefixGlobstarDoesNotLoseMatchesOrOverExclude() throws {
+        let root = try makeBuildExclusionFixture(at: URL.cwd)
+        for excluded in [[".build/**"], ["**/.build"], ["**/.build/**"]] {
+            let config = Configuration(
+                excludedPaths: excluded.map { $0.url(relativeTo: root) }
+            )
+            let paths = config.lintablePaths(
+                inPath: root,
+                forceExclude: false,
+                excludeByPrefix: true
+            )
+            let expected: Set<String> = excluded == [".build/**"]
+                ? ["App.swift", "Lib.swift", "Dep.swift"]
+                : ["App.swift", "Lib.swift"]
+            #expect(
+                Set(paths.map(\.lastPathComponent)) == expected,
+                "Unexpected files for excludeByPrefix excluded: \(excluded)"
+            )
+        }
+    }
+
+    @Test(.temporaryDirectory)
+    func excludedSymlinkedDirectoryWithGlobstarIsSkipped() throws {
+        let root = URL.cwd.appending(path: "repo", directoryHint: .isDirectory)
+        let targetDir = URL.cwd.appending(path: "external-build", directoryHint: .isDirectory)
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: root.appending(path: "Sources"), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: targetDir.appending(path: "arm64"), withIntermediateDirectories: true)
+        try Data("let value = 1\n".utf8).write(to: root.appending(path: "Sources/App.swift"))
+        try Data("let bad = 1\n".utf8).write(to: targetDir.appending(path: "arm64/Bad.swift"))
+        try fileManager.createSymbolicLink(
+            at: root.appending(path: ".build"),
+            withDestinationURL: targetDir
+        )
+
+        let recorder = DirectoryVisitRecorder()
+        let excluder = Excluder.matching(
+            matchers: Glob.createFilenameMatchers(pattern: root.appending(path: ".build/**").path)
+        )
+        let paths = fileManager.collectFiles(atPath: root, excluder: excluder) { url in
+            recorder.record(url)
+        }
+
+        #expect(paths.map(\.lastPathComponent) == ["App.swift"])
+        let targetPath = targetDir.path
+        let privateTargetPath = "/private" + targetPath
+        #expect(
+            !recorder.directories.contains { candidate in
+                candidate == targetPath
+                    || candidate.hasPrefix(targetPath + "/")
+                    || candidate == privateTargetPath
+                    || candidate.hasPrefix(privateTargetPath + "/")
+            }
+        )
+    }
+
+    private func makeBuildExclusionFixture(at root: URL) throws -> URL {
+        let fileManager = FileManager.default
+        let directories = [
+            "Sources",
+            ".build/arm64/debug/index/store/v5/records/0Q",
+            "Packages/LocalPkg/Sources",
+            "Packages/LocalPkg/.build/checkouts/dep",
+        ]
+        for directory in directories {
+            try fileManager.createDirectory(
+                at: root.appending(path: directory, directoryHint: .isDirectory),
+                withIntermediateDirectories: true
+            )
+        }
+        let files = [
+            "Sources/App.swift",
+            ".build/TopLevel.swift",
+            ".build/arm64/debug/index/store/v5/records/0Q/Bad.swift",
+            "Packages/LocalPkg/Sources/Lib.swift",
+            "Packages/LocalPkg/.build/checkouts/dep/Dep.swift",
+        ]
+        for file in files {
+            try Data("let value = 1\n".utf8).write(to: root.appending(path: file))
+        }
+        return root
+    }
+
+    private func assertExcludedDirectoriesNotVisited(
+        root: URL,
+        excluded: [String],
+        expectedFiles: Set<String>,
+        forbiddenPaths: [String],
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) {
+        let recorder = DirectoryVisitRecorder()
+        let excluder = Excluder.matching(
+            matchers: excluded.flatMap {
+                Glob.createFilenameMatchers(pattern: $0.url(relativeTo: root).path)
+            }
+        )
+        let paths = FileManager.default.collectFiles(atPath: root, excluder: excluder) { url in
+            recorder.record(url)
+        }
+        #expect(
+            Set(paths.map(\.lastPathComponent)) == expectedFiles,
+            "Unexpected files for excluded: \(excluded)",
+            sourceLocation: sourceLocation
+        )
+        for forbidden in forbiddenPaths {
+            let forbiddenPath = root.appending(path: forbidden).path
+            let privateForbiddenPath = "/private" + forbiddenPath
+            #expect(
+                !recorder.directories.contains { candidate in
+                    candidate == forbiddenPath
+                        || candidate.hasPrefix(forbiddenPath + "/")
+                        || candidate == privateForbiddenPath
+                        || candidate.hasPrefix(privateForbiddenPath + "/")
+                },
+                "Should not enumerate \(forbidden) for excluded: \(excluded), got: \(recorder.directories)",
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
+    private func assertDirectExcludedDirectoryNotVisited(
+        root: URL,
+        target: String,
+        excluded: [String],
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) {
+        let recorder = DirectoryVisitRecorder()
+        let excluder = Excluder.matching(
+            matchers: excluded.flatMap {
+                Glob.createFilenameMatchers(pattern: $0.url(relativeTo: root).path)
+            }
+        )
+        let paths = FileManager.default.collectFiles(
+            atPath: root.appending(path: target, directoryHint: .isDirectory),
+            excluder: excluder
+        ) { url in
+            recorder.record(url)
+        }
+        #expect(paths.isEmpty, sourceLocation: sourceLocation)
+        #expect(recorder.directories.isEmpty, sourceLocation: sourceLocation)
+    }
+
     private func assertEqual(_ relativeExpectedPaths: [String],
                              _ actualPaths: [URL],
                              sourceLocation: Testing.SourceLocation = #_sourceLocation) {
@@ -677,5 +879,20 @@ private extension Sequence where Element == String {
 private extension Configuration {
     var enabledRuleIdentifiers: [String] {
         rules.map { type(of: $0).identifier }.sorted()
+    }
+}
+
+private final class DirectoryVisitRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var visited = [String]()
+
+    var directories: [String] {
+        lock.withLock { visited }
+    }
+
+    func record(_ url: URL) {
+        lock.withLock {
+            visited.append(url.path)
+        }
     }
 }

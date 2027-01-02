@@ -240,4 +240,88 @@ struct GlobTests {
         // The unreadable subtree is genuinely inaccessible.
         #expect(!matches.contains { $0.lastPathComponent == "inC.swift" }, "inC.swift should not be reachable")
     }
+
+    @Test(.temporaryDirectory)
+    func globstarSkipsExcludedDirectories() throws {
+        let root = try makeExcludedGlobFixture(at: URL.cwd)
+
+        let includedRecorder = GlobDirectoryRecorder()
+        let excluder = Excluder.matching(
+            matchers: Glob.createFilenameMatchers(pattern: root.appending(path: "**/.build").path)
+        )
+        let includedMatches = Glob.resolveGlob(
+            root.appending(components: "**", "*.swift"),
+            excluder: excluder
+        ) { includedRecorder.record($0) }
+        #expect(Set(includedMatches.map(\.lastPathComponent)) == ["App.swift", "Lib.swift"])
+        #expect(!includedRecorder.directories.contains { $0.contains("/.build") })
+
+        let excludedRootRecorder = GlobDirectoryRecorder()
+        let buildGlobstarExcluder = Excluder.matching(
+            matchers: Glob.createFilenameMatchers(pattern: root.appending(path: "**/.build/**").path)
+        )
+        let excludedMatches = Glob.resolveGlob(
+            root.appending(components: "**", ".build", "**"),
+            excluder: buildGlobstarExcluder,
+            keepExcludedRoots: true
+        ) { excludedRootRecorder.record($0) }
+        #expect(
+            Set(excludedMatches.map(\.path)) == [
+                root.appending(path: ".build").path,
+                root.appending(path: "Packages/LocalPkg/.build").path,
+            ]
+        )
+        #expect(!excludedRootRecorder.directories.contains { $0.contains("/.build") })
+
+        let directBuildRecorder = GlobDirectoryRecorder()
+        let directBuildExcluder = Excluder.matching(
+            matchers: Glob.createFilenameMatchers(pattern: root.appending(path: ".build/**").path)
+        )
+        let directBuildMatches = Glob.resolveGlob(
+            root.appending(components: ".build", "**"),
+            excluder: directBuildExcluder,
+            keepExcludedRoots: true
+        ) { directBuildRecorder.record($0) }
+        #expect(directBuildMatches.map(\.path) == [root.appending(path: ".build").path])
+        #expect(directBuildRecorder.directories.isEmpty)
+    }
+
+    private func makeExcludedGlobFixture(at root: URL) throws -> URL {
+        let fileManager = FileManager.default
+        for directory in [
+            "Sources",
+            ".build/arm64/debug/index/store",
+            "Packages/LocalPkg/Sources",
+            "Packages/LocalPkg/.build/checkouts/dep",
+        ] {
+            try fileManager.createDirectory(
+                at: root.appending(path: directory, directoryHint: .isDirectory),
+                withIntermediateDirectories: true
+            )
+        }
+        for file in [
+            "Sources/App.swift",
+            ".build/arm64/debug/index/store/Bad.swift",
+            "Packages/LocalPkg/Sources/Lib.swift",
+            "Packages/LocalPkg/.build/checkouts/dep/Dep.swift",
+        ] {
+            try Data("let value = 1\n".utf8).write(to: root.appending(path: file))
+        }
+        return root
+    }
+}
+
+private final class GlobDirectoryRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var visited = [String]()
+
+    var directories: [String] {
+        lock.withLock { visited }
+    }
+
+    func record(_ url: URL) {
+        lock.withLock {
+            visited.append(url.path)
+        }
+    }
 }

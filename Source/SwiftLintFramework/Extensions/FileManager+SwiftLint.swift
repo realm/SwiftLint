@@ -35,7 +35,7 @@ public enum Excluder {
 
     private static let privatePrefix = "/private"
 
-    func excludes(path: URL) -> Bool {
+    func excludes(path: URL, isDirectory: Bool = false) -> Bool {
         if case .noExclusion = self {
             return false
         }
@@ -51,18 +51,29 @@ public enum Excluder {
         let strippedPath = fullPath.hasPrefix(Self.privatePrefix + "/")
             ? String(fullPath.dropFirst(Self.privatePrefix.count))
             : nil
-        return switch self {
+        // `URL.path` strips trailing slashes from directory URLs, so matchers generated from
+        // `dir/**` patterns (which expect a `/` after `dir`) would miss the directory itself.
+        // Test with a trailing slash for directories so enumeration skips the whole subtree.
+        let directoryPath = isDirectory && !fullPath.hasSuffix("/") ? fullPath + "/" : nil
+        let strippedDirectoryPath = isDirectory
+            ? strippedPath.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+            : nil
+
+        func matches(_ candidate: String) -> Bool {
+            switch self {
             case let .matching(matchers):
-                matchers.contains { matcher in
-                    matcher.match(filename: fullPath) || strippedPath.map { matcher.match(filename: $0) } == true
-                }
+                matchers.contains { $0.match(filename: candidate) }
             case let .byPrefix(prefixes):
-                prefixes.contains { prefix in
-                    fullPath.hasPrefix(prefix) || strippedPath?.hasPrefix(prefix) == true
-                }
+                prefixes.contains { candidate.hasPrefix($0) }
             case .noExclusion:
                 queuedFatalError("Unreachable case; should have been handled at the beginning of the method")
             }
+        }
+
+        return matches(fullPath)
+            || strippedPath.map(matches) == true
+            || directoryPath.map(matches) == true
+            || strippedDirectoryPath.map(matches) == true
     }
 }
 
@@ -74,6 +85,7 @@ extension FileManager: LintableFileManager {
     private static let enumeratorProperties: Set<URLResourceKey> = [
         .isRegularFileKey,
         .isSymbolicLinkKey,
+        .isDirectoryKey,
     ]
     private static let enumeratorOptions: DirectoryEnumerationOptions = [
         .skipsPackageDescendants,
@@ -97,7 +109,16 @@ extension FileManager: LintableFileManager {
         return collectFiles(atPath: path, excluder: excluder)
     }
 
-    private func collectFiles(atPath absolutePath: URL, excluder: Excluder) -> [URL] {
+    func collectFiles(
+        atPath absolutePath: URL,
+        excluder: Excluder,
+        visitingDirectory: (@Sendable (URL) -> Void)? = nil
+    ) -> [URL] {
+        if excluder.excludes(path: absolutePath, isDirectory: true) {
+            return []
+        }
+
+        visitingDirectory?(absolutePath)
         let enumerator = enumerator(
             at: absolutePath,
             includingPropertiesForKeys: Array(Self.enumeratorProperties),
@@ -114,22 +135,28 @@ extension FileManager: LintableFileManager {
             var resourceValues = try? element.resourceValues(forKeys: Self.enumeratorProperties)
             if resourceValues?.isSymbolicLink == true {
                 element = element.standardizedFileURL
-                if excluder.excludes(path: element) {
+                let linkPath = element
+                if excluder.excludes(path: linkPath) {
                     continue
                 }
                 element.resolveSymlinksInPath()
                 resourceValues = try? element.resourceValues(forKeys: Self.enumeratorProperties)
+                if resourceValues?.isDirectory == true, excluder.excludes(path: linkPath, isDirectory: true) {
+                    continue
+                }
             }
             if resourceValues?.isRegularFile == true {
                 if element.pathExtension == "swift", !excluder.excludes(path: element) {
                     files.append(element)
                 }
-            } else if resourceValues != nil, !excluder.excludes(path: element) {
+            } else if resourceValues?.isDirectory == true, !excluder.excludes(path: element, isDirectory: true) {
                 directoriesToWalk.append(element)
             }
         }
 
-        return files + directoriesToWalk.parallelFlatMap { collectFiles(atPath: $0, excluder: excluder) }
+        return files + directoriesToWalk.parallelFlatMap {
+            collectFiles(atPath: $0, excluder: excluder, visitingDirectory: visitingDirectory)
+        }
     }
 
     public func modificationDate(forFileAtPath path: URL) -> Date? {

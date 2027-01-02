@@ -53,7 +53,7 @@ extension Configuration {
 
         // With included paths, only lint them (after resolving globs).
         let pathsToLint = includedPaths
-            .flatMap { Glob.resolveGlob($0) }
+            .flatMap { Glob.resolveGlob($0, excluder: excluder) }
             .parallelFlatMap {
                 fileManager.filesToLint(
                     inPath: $0,
@@ -84,9 +84,16 @@ extension Configuration {
         if excludedPaths.isEmpty {
             return .noExclusion
         }
+        let matchingExcluder = Excluder.matching(
+            matchers: excludedPaths.flatMap { Glob.createFilenameMatchers(pattern: $0.path) }
+        )
         if excludeByPrefix {
-            return .byPrefix(prefixes: excludedPaths.flatMap(Glob.resolveGlob).map(\.path))
+            return .byPrefix(
+                prefixes: excludedPaths.flatMap {
+                    Glob.resolveGlob($0, excluder: matchingExcluder, keepExcludedRoots: true)
+                }.map(\.path)
+            )
         }
-        return .matching(matchers: excludedPaths.flatMap { Glob.createFilenameMatchers(pattern: $0.path) })
+        return matchingExcluder
     }
 }

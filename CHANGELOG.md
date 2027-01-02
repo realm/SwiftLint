@@ -57,6 +57,10 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Keep the indentation of the `case` label when `unneeded_break_in_switch`
+  removes a `break` from a case that is not the first one in its `switch`.  
+  [nubidubi09](https://github.com/nubidubi09)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

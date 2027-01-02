@@ -87,6 +87,22 @@ struct UnneededBreakInSwitchRule: Rule {
                 : embedInSwitch("something()", case: "default"),
             embedInSwitch("something()\n    ↓break", case: "case .foo, .foo2 where condition")
                 : embedInSwitch("something()", case: "case .foo, .foo2 where condition"),
+            """
+            switch foo {
+            case .bar:
+                something()
+            case .baz:
+                something()
+                ↓break
+            }
+            """: """
+            switch foo {
+            case .bar:
+                something()
+            case .baz:
+                something()
+            }
+            """,
         ])
     )
 }
@@ -115,6 +131,7 @@ private extension UnneededBreakInSwitchRule {
                 .trimmed { !$0.isComment }
                 .formatted()
                 .as(SwitchCaseSyntax.self)!
+                .with(\.leadingTrivia, node.leadingTrivia)
             return super.visit(newNode)
         }
     }

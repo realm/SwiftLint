@@ -19,6 +19,9 @@ struct RedundantNilCoalescingRule: Rule {
         corrections: #corrections([
             "var myVar: Int? = nil; let foo = myVar ↓?? nil":
                 "var myVar: Int? = nil; let foo = myVar",
+            "guard let foo = bar ↓?? nil else { return }": "guard let foo = bar else { return }",
+            "let isMissing = foo ↓?? nil == nil": "let isMissing = foo == nil",
+            "let foo = bar ↓?? nil // comment": "let foo = bar // comment",
             "let a = b ?? nil // swiftlint:disable:this redundant_nil_coalescing":
                 "let a = b ?? nil // swiftlint:disable:this redundant_nil_coalescing",
         ])
@@ -41,7 +44,7 @@ private extension RedundantNilCoalescingRule {
                 return super.visit(node)
             }
             numberOfCorrections += 1
-            return super.visit(node.leftOperand.with(\.trailingTrivia, []))
+            return super.visit(node.leftOperand.with(\.trailingTrivia, node.trailingTrivia))
         }
     }
 }

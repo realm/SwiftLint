@@ -57,6 +57,11 @@
   increases when linting a large number of files.  
   [ephraimkunz](https://github.com/ephraimkunz)
 
+* Keep the whitespace and comments after `nil` when correcting
+  `redundant_nil_coalescing`. `guard let a = b ?? nil else` was corrected to
+  `guard let a = belse`.  
+  [nubidubi09](https://github.com/nubidubi09)
+
 ## 0.65.1: Fresh Folded Fixtures
 
 ### Breaking

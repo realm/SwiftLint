@@ -450,6 +450,7 @@ function_body_length:
 function_default_parameter_at_end:
   severity: warning
   ignore_first_isolation_inheritance_parameter: true
+  ignore_first_metatype_parameter: false
   meta:
     opt-in: true
     correctable: false

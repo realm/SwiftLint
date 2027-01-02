@@ -46,6 +46,10 @@ struct FunctionDefaultParameterAtEndRule: Rule {
             "func foo(bar: Int, baz: Int = 0, z: () -> Void) {}",
             "func foo(bar: Int, baz: Int = 0, z: () -> Void, x: Int = 0) {}",
             "func foo(isolation: isolated (any Actor)? = #isolation, bar: String) {}",
+            "func foo<T>(type: T.Type = T.self, bar: String) {}"
+                .asExample(configuration: ["ignore_first_metatype_parameter": true]),
+            "func foo(type: any P.Type = S.self, bar: String) {}"
+                .asExample(configuration: ["ignore_first_metatype_parameter": true]),
         ]),
         triggeringExamples: #examples([
             "func foo(↓bar: Int = 0, baz: String) {}",
@@ -54,6 +58,11 @@ struct FunctionDefaultParameterAtEndRule: Rule {
             "func foo(bar: Int, ↓baz: Int = 0, z: () -> Void, x: Int) {}",
             "func foo(isolation: isolated (any Actor)? = #isolation, bar: String) {}"
                 .asExample(configuration: ["ignore_first_isolation_inheritance_parameter": false]),
+            "func foo<T>(↓type: T.Type = T.self, bar: String) {}",
+            "func foo<T>(bar: Int, ↓type: T.Type = T.self, baz: String) {}"
+                .asExample(configuration: ["ignore_first_metatype_parameter": true]),
+            "func foo(↓bar: Int = 0, baz: String) {}"
+                .asExample(configuration: ["ignore_first_metatype_parameter": true]),
         ])
     )
 }
@@ -84,15 +93,18 @@ private extension FunctionDefaultParameterAtEndRule {
                 }
                 let hasDefault = param.defaultValue != nil
                 if !previousWithDefault, hasDefault {
-                    if index + 1 == numberOfParameters,
-                       param.isInheritedIsolation,
-                       configuration.ignoreFirstIsolationInheritanceParameter {
+                    if index + 1 == numberOfParameters, isIgnoredAsFirst(param) {
                         break // It's the last element anyway.
                     }
                     violations.append(param.positionAfterSkippingLeadingTrivia)
                 }
                 previousWithDefault = hasDefault
             }
+        }
+
+        private func isIgnoredAsFirst(_ param: FunctionParameterSyntax) -> Bool {
+            configuration.ignoreFirstIsolationInheritanceParameter && param.isInheritedIsolation
+                || configuration.ignoreFirstMetatypeParameter && param.type.isMetatype
         }
     }
 }
@@ -112,6 +124,14 @@ private extension FunctionParameterSyntax {
 }
 
 private extension TypeSyntax {
+    var isMetatype: Bool {
+        if let existentialType = `as`(SomeOrAnyTypeSyntax.self) {
+            existentialType.constraint.isMetatype
+        } else {
+            `is`(MetatypeTypeSyntax.self)
+        }
+    }
+
     var isFunctionType: Bool {
         if `is`(FunctionTypeSyntax.self) {
             true

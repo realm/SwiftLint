@@ -40,6 +40,10 @@ struct RedundantSendableRule: Rule {
                     """,
             "@MainActor struct P: A, Sendable {}":
                 "@MainActor struct P: A {}",
+            "@MainActor struct S<T>: Sendable {}":
+                "@MainActor struct S<T> {}",
+            "actor A<T>: Sendable where T: Equatable {}":
+                "actor A<T> where T: Equatable {}",
         ])
     )
 }
@@ -92,7 +96,9 @@ private extension RedundantSendableRule {
             super.visit(removeRedundantSendable(from: node))
         }
 
-        private func removeRedundantSendable<T: DeclGroupSyntax & NamedDeclSyntax>(from decl: T) -> T {
+        private func removeRedundantSendable<T: DeclGroupSyntax & NamedDeclSyntax & WithGenericParametersSyntax>(
+            from decl: T
+        ) -> T {
             if decl.conformsToSendable, decl.isIsolatedToActor(actors: configuration.globalActors) {
                 numberOfCorrections += 1
                 return decl.withoutSendable
@@ -110,7 +116,9 @@ private extension DeclGroupSyntax where Self: NamedDeclSyntax {
     func isIsolatedToActor(actors: Set<String>) -> Bool {
         attributes.contains(attributeNamed: "MainActor") || actors.contains { attributes.contains(attributeNamed: $0) }
     }
+}
 
+private extension DeclGroupSyntax where Self: NamedDeclSyntax & WithGenericParametersSyntax {
     var withoutSendable: Self {
         guard let inheritanceClause else {
             return self
@@ -120,8 +128,12 @@ private extension DeclGroupSyntax where Self: NamedDeclSyntax {
             return with(\.inheritanceClause, inheritanceClause
                 .with(\.inheritedTypes, inheritedTypes.with(\.[lastIndex], lastType.withoutComma)))
         }
-        return with(\.inheritanceClause, nil)
-            .with(\.name.trailingTrivia, inheritanceClause.leadingTrivia + inheritanceClause.trailingTrivia)
+        let trivia = inheritanceClause.leadingTrivia + inheritanceClause.trailingTrivia
+        let decl = with(\.inheritanceClause, nil)
+        if let genericParameterClause {
+            return decl.with(\.genericParameterClause, genericParameterClause.with(\.trailingTrivia, trivia))
+        }
+        return decl.with(\.name.trailingTrivia, trivia)
     }
 }
 
